@@ -996,11 +996,14 @@ async fn get_available_models(state: State<'_, AppState>) -> Result<Vec<Availabl
     if let Some(models_array) = data.get("data").and_then(|v| v.as_array()) {
         for model in models_array {
             let model_id = model.get("id").and_then(|v| v.as_str()).unwrap_or_default();
-            let provider = model.get("owned_by").and_then(|v| v.as_str()).unwrap_or("unknown");
+            let source_account = model.get("owned_by").and_then(|v| v.as_str()).unwrap_or("unknown");
             
             if !model_id.is_empty() {
+                // Determine the real provider based on model name pattern
+                let provider = detect_model_provider(model_id, source_account);
+                
                 models.push(AvailableModel {
-                    provider: provider.to_string(),
+                    provider,
                     model_id: model_id.to_string(),
                     display_name: model_id.to_string(),
                 });
@@ -1009,6 +1012,82 @@ async fn get_available_models(state: State<'_, AppState>) -> Result<Vec<Availabl
     }
     
     Ok(models)
+}
+
+/// Detects the real model provider based on the model name pattern.
+/// CLIProxy returns `owned_by` as the source account, not the model family.
+/// For example, `claude-sonnet-4` might come with `owned_by: "github-copilot"`.
+fn detect_model_provider(model_id: &str, fallback: &str) -> String {
+    let model_lower = model_id.to_lowercase();
+    
+    // Claude models
+    if model_lower.starts_with("claude-") || model_lower.contains("claude") {
+        return "Claude".to_string();
+    }
+    
+    // Gemini models
+    if model_lower.starts_with("gemini-") || model_lower.contains("gemini") {
+        return "Gemini".to_string();
+    }
+    
+    // OpenAI/GPT models
+    if model_lower.starts_with("gpt-") || model_lower.starts_with("o1-") || model_lower.starts_with("o3-") {
+        return "OpenAI".to_string();
+    }
+    
+    // Grok models (xAI)
+    if model_lower.starts_with("grok-") {
+        return "xAI".to_string();
+    }
+    
+    // Qwen models
+    if model_lower.starts_with("qwen") {
+        return "Qwen".to_string();
+    }
+    
+    // GLM models
+    if model_lower.starts_with("glm-") {
+        return "GLM".to_string();
+    }
+    
+    // DeepSeek models
+    if model_lower.starts_with("deepseek-") || model_lower.contains("deepseek") {
+        return "DeepSeek".to_string();
+    }
+    
+    // Kimi/Moonshot models
+    if model_lower.starts_with("kimi-") || model_lower.contains("moonshot") {
+        return "Moonshot".to_string();
+    }
+    
+    // Llama models
+    if model_lower.starts_with("llama-") || model_lower.contains("llama") {
+        return "Meta".to_string();
+    }
+    
+    // Mistral models
+    if model_lower.starts_with("mistral-") || model_lower.contains("mistral") || model_lower.contains("mixtral") {
+        return "Mistral".to_string();
+    }
+    
+    // Codex specific models
+    if model_lower.contains("-codex") {
+        return "OpenAI".to_string();
+    }
+    
+    // Fallback to source account with proper capitalization
+    match fallback.to_lowercase().as_str() {
+        "github-copilot" => "GitHub Copilot".to_string(),
+        "antigravity" => "Antigravity".to_string(),
+        "codex" => "OpenAI".to_string(),
+        "openai" => "OpenAI".to_string(),
+        "vertex" => "Vertex AI".to_string(),
+        "gemini-cli" => "Gemini".to_string(),
+        "aistudio" => "AI Studio".to_string(),
+        "iflow" => "iFlow".to_string(),
+        "qwen" => "Qwen".to_string(),
+        _ => fallback.to_string(),
+    }
 }
 
 #[tauri::command]
