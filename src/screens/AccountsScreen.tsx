@@ -421,11 +421,15 @@ export function AccountsScreen() {
     setCallbackUrl("");
   };
 
+  const copyToClipboard = async (text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
   const copyDeviceCode = async () => {
     if (deviceCode) {
-      await navigator.clipboard.writeText(deviceCode);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
+      await copyToClipboard(deviceCode);
     }
   };
 
@@ -490,7 +494,9 @@ export function AccountsScreen() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium transition-colors"
+            disabled={!proxyStatus.running}
+            className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            title={!proxyStatus.running ? "Start proxy to add accounts" : ""}
           >
             <Plus size={16} />
             Add Account
@@ -648,7 +654,7 @@ export function AccountsScreen() {
               )}
 
               {oauthInProgress && (
-                <div className="mb-4 p-4 bg-blue-500/20 border border-blue-500/50 rounded-lg">
+                <div className="mb-4 p-4 bg-blue-500/20 border border-blue-500/50 rounded-lg space-y-4">
                   <div className="flex items-center gap-3">
                     <Loader2 size={20} className="animate-spin text-blue-400" />
                     <div className="flex-1">
@@ -660,50 +666,86 @@ export function AccountsScreen() {
                       </p>
                     </div>
                   </div>
+
+                  {/* Device Code Display */}
                   {deviceCode && (
-                    <div className="mt-4 flex items-center justify-center gap-3">
-                      <span className="font-mono text-2xl font-bold text-blue-300 bg-blue-500/20 px-4 py-2 rounded-lg">
-                        {deviceCode}
-                      </span>
-                      <button
-                        onClick={copyDeviceCode}
-                        className="p-2 hover:bg-blue-500/20 rounded-lg transition-colors"
-                      >
-                        {copiedCode ? (
-                          <Check size={20} className="text-green-400" />
-                        ) : (
-                          <Copy size={20} className="text-blue-400" />
-                        )}
-                      </button>
-                    </div>
-                  )}
-                  {verificationUrl && (
-                    <div className="mt-3 text-center">
-                      <p className="text-xs text-neutral-400 mb-1">Open this URL if browser didn't open:</p>
-                      <a
-                        href={verificationUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm text-blue-400 hover:text-blue-300 underline break-all"
-                      >
-                        {verificationUrl}
-                      </a>
-                    </div>
-                  )}
-                  {oauthUrl && PROVIDER_TO_OAUTH[oauthInProgress] && (
-                    <div className="mt-4 space-y-3">
-                      <div className="text-center">
-                        <p className="text-xs text-neutral-400 mb-1">Auth URL (click to reopen):</p>
+                    <div className="space-y-2">
+                      <p className="text-xs text-neutral-400">Enter this code:</p>
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 font-mono text-xl font-bold text-blue-300 bg-blue-500/20 px-4 py-3 rounded-lg text-center">
+                          {deviceCode}
+                        </div>
                         <button
-                          onClick={() => oauthUrl && openUrl(oauthUrl)}
-                          className="text-sm text-blue-400 hover:text-blue-300 underline break-all"
+                          onClick={copyDeviceCode}
+                          className="p-3 hover:bg-blue-500/20 rounded-lg transition-colors"
+                          title="Copy code"
                         >
-                          {oauthUrl.substring(0, 60)}...
+                          {copiedCode ? (
+                            <Check size={20} className="text-green-400" />
+                          ) : (
+                            <Copy size={20} className="text-blue-400" />
+                          )}
                         </button>
                       </div>
-                      <div className="border-t border-neutral-700 pt-3">
-                        <p className="text-xs text-neutral-400 mb-2">
-                          If automatic detection doesn't work, paste the callback URL here:
+                    </div>
+                  )}
+
+                  {/* Verification URL Display */}
+                  {verificationUrl && (
+                    <div className="space-y-2">
+                      <p className="text-xs text-neutral-400">
+                        {deviceCode ? "At this URL:" : "Open this URL:"}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={verificationUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex-1 text-sm text-blue-400 hover:text-blue-300 underline px-4 py-2 bg-blue-500/10 rounded-lg truncate"
+                        >
+                          {verificationUrl}
+                        </a>
+                        <button
+                          onClick={() => copyToClipboard(verificationUrl)}
+                          className="p-2 hover:bg-blue-500/20 rounded-lg transition-colors"
+                          title="Copy URL"
+                        >
+                          {copiedCode ? (
+                            <Check size={18} className="text-green-400" />
+                          ) : (
+                            <Copy size={18} className="text-blue-400" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* OAuth URL Display (for callback-based auth) */}
+                  {oauthUrl && PROVIDER_TO_OAUTH[oauthInProgress] && (
+                    <div className="space-y-3 border-t border-blue-500/30 pt-3">
+                      <div className="space-y-2">
+                        <p className="text-xs text-neutral-400">Auth URL:</p>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => oauthUrl && openUrl(oauthUrl)}
+                            className="flex-1 text-sm text-blue-400 hover:text-blue-300 underline px-4 py-2 bg-blue-500/10 rounded-lg truncate text-left"
+                          >
+                            {oauthUrl.substring(0, 50)}...
+                          </button>
+                          <button
+                            onClick={() => copyToClipboard(oauthUrl)}
+                            className="p-2 hover:bg-blue-500/20 rounded-lg transition-colors"
+                            title="Copy URL"
+                          >
+                            <Copy size={18} className="text-blue-400" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Callback URL Input */}
+                      <div className="space-y-2">
+                        <p className="text-xs text-neutral-400">
+                          If automatic detection doesn't work, paste callback URL:
                         </p>
                         <div className="flex gap-2">
                           <input

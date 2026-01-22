@@ -139,29 +139,60 @@ impl ManagementAPIClient {
     }
 
     pub async fn set_routing_strategy(&self, strategy: &str) -> Result<(), ApiError> {
-        let body = serde_json::json!({ "value": strategy });
-        match self.make_request("/routing/strategy", "PUT", Some(body.clone())).await {
-            Ok(_) => Ok(()),
-            Err(ApiError::HttpError(404)) => {
-                let legacy_body = serde_json::json!({ "strategy": strategy });
-                self.make_request("/routing", "PUT", Some(legacy_body)).await?;
-                Ok(())
-            }
-            Err(e) => Err(e),
-        }
+        let yaml_content = self.fetch_config_yaml().await?;
+        let updated_yaml = update_yaml_field(&yaml_content, "routing.strategy", strategy);
+        self.save_config_yaml(&updated_yaml).await
     }
 
     pub async fn get_routing_strategy(&self) -> Result<String, ApiError> {
-        let data = match self.make_request("/routing/strategy", "GET", None).await {
-            Ok(d) => d,
-            Err(ApiError::HttpError(404)) => {
-                self.make_request("/routing", "GET", None).await?
-            }
-            Err(e) => return Err(e),
-        };
+        let config = self.fetch_config().await?;
+        Ok(config.routing
+            .and_then(|r| r.strategy)
+            .unwrap_or_else(|| "round-robin".to_string()))
+    }
+
+    pub async fn fetch_config_yaml(&self) -> Result<String, ApiError> {
+        self.make_request("/config.yaml", "GET", None).await
+    }
+
+    pub async fn save_config_yaml(&self, yaml_content: &str) -> Result<(), ApiError> {
+        let url = format!("{}/config.yaml", self.base_url);
+        log::info!("[ManagementAPI] PUT {} (yaml)", url);
         
-        let response: RoutingStrategyResponse = serde_json::from_str(&data)?;
-        Ok(response.strategy)
+        let response = self.client.put(&url)
+            .header("Authorization", format!("Bearer {}", self.auth_key))
+            .header("Content-Type", "application/yaml")
+            .header("Connection", "close")
+            .body(yaml_content.to_string())
+            .send()
+            .await?;
+        
+        let status = response.status().as_u16();
+        if !(200..=299).contains(&status) {
+            let error_body = response.text().await.unwrap_or_default();
+            log::error!("[ManagementAPI] HTTP {} for {} - body: {}", status, url, error_body);
+            return Err(ApiError::HttpError(status));
+        }
+        
+        Ok(())
+    }
+
+    pub async fn set_streaming_keepalive(&self, seconds: i32) -> Result<(), ApiError> {
+        let yaml_content = self.fetch_config_yaml().await?;
+        let updated_yaml = update_yaml_field(&yaml_content, "streaming.keepalive-seconds", &seconds.to_string());
+        self.save_config_yaml(&updated_yaml).await
+    }
+
+    pub async fn set_streaming_bootstrap_retries(&self, retries: i32) -> Result<(), ApiError> {
+        let yaml_content = self.fetch_config_yaml().await?;
+        let updated_yaml = update_yaml_field(&yaml_content, "streaming.bootstrap-retries", &retries.to_string());
+        self.save_config_yaml(&updated_yaml).await
+    }
+
+    pub async fn set_force_model_prefix(&self, enabled: bool) -> Result<(), ApiError> {
+        let yaml_content = self.fetch_config_yaml().await?;
+        let updated_yaml = update_yaml_field(&yaml_content, "force-model-prefix", &enabled.to_string());
+        self.save_config_yaml(&updated_yaml).await
     }
 
     pub async fn fetch_config(&self) -> Result<ProxyConfigResponse, ApiError> {
@@ -266,6 +297,23 @@ pub struct ProxyConfigResponse {
     pub debug: Option<bool>,
     #[serde(rename = "quota-exceeded")]
     pub quota_exceeded: Option<QuotaExceededConfig>,
+    pub routing: Option<RoutingConfig>,
+    pub streaming: Option<StreamingConfig>,
+    #[serde(rename = "force-model-prefix")]
+    pub force_model_prefix: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoutingConfig {
+    pub strategy: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamingConfig {
+    #[serde(rename = "keepalive-seconds")]
+    pub keepalive_seconds: Option<i32>,
+    #[serde(rename = "bootstrap-retries")]
+    pub bootstrap_retries: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -412,5 +460,70 @@ impl ManagementAPIClient {
         let body = serde_json::json!({ "cookie": cookie });
         let data = self.make_request("/iflow-auth-url", "POST", Some(body)).await?;
         Ok(serde_json::from_str(&data)?)
+    }
+}
+
+fn update_yaml_field(yaml_content: &str, field_path: &str, value: &str) -> String {
+    let mut lines: Vec<String> = yaml_content.lines().map(|s| s.to_string()).collect();
+    let parts: Vec<&str> = field_path.split('.').collect();
+    
+    if parts.len() == 1 {
+        update_top_level_field(&mut lines, parts[0], value);
+    } else if parts.len() == 2 {
+        update_nested_field(&mut lines, parts[0], parts[1], value);
+    }
+    
+    lines.join("\n")
+}
+
+fn update_top_level_field(lines: &mut Vec<String>, field: &str, value: &str) {
+    let field_prefix = format!("{}:", field);
+    let mut found = false;
+    
+    for line in lines.iter_mut() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with(&field_prefix) && !line.starts_with(' ') && !line.starts_with('\t') {
+            *line = format!("{}: {}", field, value);
+            found = true;
+            break;
+        }
+    }
+    
+    if !found {
+        lines.push(format!("{}: {}", field, value));
+    }
+}
+
+fn update_nested_field(lines: &mut Vec<String>, parent: &str, child: &str, value: &str) {
+    let parent_prefix = format!("{}:", parent);
+    let child_prefix = format!("{}:", child);
+    let mut parent_idx: Option<usize> = None;
+    let mut child_idx: Option<usize> = None;
+    let mut parent_indent = 0;
+    
+    for (i, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        let current_indent = line.len() - trimmed.len();
+        
+        if trimmed.starts_with(&parent_prefix) && current_indent == 0 {
+            parent_idx = Some(i);
+            parent_indent = 2;
+        } else if parent_idx.is_some() && current_indent > 0 {
+            if trimmed.starts_with(&child_prefix) {
+                child_idx = Some(i);
+                break;
+            }
+        } else if parent_idx.is_some() && current_indent == 0 && !trimmed.is_empty() {
+            break;
+        }
+    }
+    
+    if let Some(idx) = child_idx {
+        lines[idx] = format!("{}{}  {}: {}", " ".repeat(parent_indent), "", child, value);
+    } else if let Some(p_idx) = parent_idx {
+        lines.insert(p_idx + 1, format!("  {}: {}", child, value));
+    } else {
+        lines.push(format!("{}:", parent));
+        lines.push(format!("  {}: {}", child, value));
     }
 }
