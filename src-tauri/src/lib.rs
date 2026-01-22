@@ -916,6 +916,46 @@ async fn clear_all_route_states(state: State<'_, AppState>) -> Result<(), String
 }
 
 #[tauri::command]
+async fn sync_virtual_models_to_proxy(state: State<'_, AppState>) -> Result<(), String> {
+    let Some(client) = state.get_api_client().await else {
+        return Err("Proxy not running".to_string());
+    };
+    
+    let config = state.fallback_config.read().await;
+    
+    if !config.is_enabled {
+        return Ok(());
+    }
+    
+    let mut mappings: std::collections::HashMap<String, Vec<services::management_api::OAuthModelMapping>> = 
+        std::collections::HashMap::new();
+    
+    for model in config.virtual_models.iter().filter(|m| m.is_enabled && !m.fallback_entries.is_empty()) {
+        let sorted_entries: Vec<_> = {
+            let mut entries = model.fallback_entries.clone();
+            entries.sort_by_key(|e| e.priority);
+            entries
+        };
+        
+        if let Some(first_entry) = sorted_entries.first() {
+            let provider_key = first_entry.provider.to_lowercase();
+            
+            let mapping = services::management_api::OAuthModelMapping {
+                name: first_entry.model_id.clone(),
+                alias: model.name.clone(),
+                fork: true,
+            };
+            
+            mappings.entry(provider_key).or_default().push(mapping);
+        }
+    }
+    
+    client.set_oauth_model_mappings(&mappings).await.map_err(|e| e.to_string())?;
+    
+    Ok(())
+}
+
+#[tauri::command]
 async fn get_available_models(state: State<'_, AppState>) -> Result<Vec<AvailableModel>, String> {
     let Some(client) = state.get_api_client().await else {
         return Ok(vec![]);

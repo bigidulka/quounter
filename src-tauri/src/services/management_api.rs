@@ -195,6 +195,17 @@ impl ManagementAPIClient {
         self.save_config_yaml(&updated_yaml).await
     }
 
+    pub async fn get_oauth_model_mappings(&self) -> Result<std::collections::HashMap<String, Vec<OAuthModelMapping>>, ApiError> {
+        let config = self.fetch_config().await?;
+        Ok(config.oauth_model_mappings.unwrap_or_default())
+    }
+
+    pub async fn set_oauth_model_mappings(&self, mappings: &std::collections::HashMap<String, Vec<OAuthModelMapping>>) -> Result<(), ApiError> {
+        let yaml_content = self.fetch_config_yaml().await?;
+        let updated_yaml = update_oauth_model_mappings_yaml(&yaml_content, mappings);
+        self.save_config_yaml(&updated_yaml).await
+    }
+
     pub async fn fetch_config(&self) -> Result<ProxyConfigResponse, ApiError> {
         let data = self.make_request("/config", "GET", None).await?;
         Ok(serde_json::from_str(&data)?)
@@ -295,6 +306,16 @@ pub struct ProxyConfigResponse {
     pub streaming: Option<StreamingConfig>,
     #[serde(rename = "force-model-prefix")]
     pub force_model_prefix: Option<bool>,
+    #[serde(rename = "oauth-model-mappings")]
+    pub oauth_model_mappings: Option<std::collections::HashMap<String, Vec<OAuthModelMapping>>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OAuthModelMapping {
+    pub name: String,
+    pub alias: String,
+    #[serde(default)]
+    pub fork: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -520,4 +541,54 @@ fn update_nested_field(lines: &mut Vec<String>, parent: &str, child: &str, value
         lines.push(format!("{}:", parent));
         lines.push(format!("  {}: {}", child, value));
     }
+}
+
+fn update_oauth_model_mappings_yaml(
+    yaml_content: &str,
+    mappings: &std::collections::HashMap<String, Vec<OAuthModelMapping>>,
+) -> String {
+    let mut lines: Vec<String> = yaml_content.lines().map(|s| s.to_string()).collect();
+    
+    let section_start = lines.iter().position(|l| l.trim_start().starts_with("oauth-model-mappings:"));
+    
+    if let Some(start_idx) = section_start {
+        let mut end_idx = start_idx + 1;
+        while end_idx < lines.len() {
+            let line = &lines[end_idx];
+            let trimmed = line.trim_start();
+            if !trimmed.is_empty() && !line.starts_with(' ') && !line.starts_with('\t') {
+                break;
+            }
+            end_idx += 1;
+        }
+        lines.drain(start_idx..end_idx);
+        
+        let new_section = build_oauth_mappings_yaml(mappings);
+        for (i, new_line) in new_section.into_iter().enumerate() {
+            lines.insert(start_idx + i, new_line);
+        }
+    } else {
+        lines.push(String::new());
+        let new_section = build_oauth_mappings_yaml(mappings);
+        lines.extend(new_section);
+    }
+    
+    lines.join("\n")
+}
+
+fn build_oauth_mappings_yaml(mappings: &std::collections::HashMap<String, Vec<OAuthModelMapping>>) -> Vec<String> {
+    let mut result = vec!["oauth-model-mappings:".to_string()];
+    
+    for (provider, models) in mappings {
+        result.push(format!("  {}:", provider));
+        for model in models {
+            result.push(format!("    - name: \"{}\"", model.name));
+            result.push(format!("      alias: \"{}\"", model.alias));
+            if model.fork {
+                result.push("      fork: true".to_string());
+            }
+        }
+    }
+    
+    result
 }

@@ -42,6 +42,7 @@ export function ModelsScreen() {
     try {
       const models = await fetchAvailableModels();
       console.log(`[ModelsScreen] Fetched ${models.length} models from API`);
+      console.log('[ModelsScreen] Raw API response sample:', models.slice(0, 3));
       
       const modelsWithKeys = models.map((m: any) => ({
         id: m.id,
@@ -52,8 +53,20 @@ export function ModelsScreen() {
       }));
       
       console.log('[ModelsScreen] Models with unique keys:', modelsWithKeys.length);
+      console.log('[ModelsScreen] Sample models:', modelsWithKeys.slice(0, 5));
+      
       const uniqueKeys = new Set(modelsWithKeys.map(m => m.uniqueKey));
       console.log('[ModelsScreen] Unique keys count:', uniqueKeys.size);
+      
+      if (uniqueKeys.size !== modelsWithKeys.length) {
+        console.warn('[ModelsScreen] DUPLICATE KEYS DETECTED!');
+        const keyCount = new Map<string, number>();
+        modelsWithKeys.forEach(m => {
+          keyCount.set(m.uniqueKey, (keyCount.get(m.uniqueKey) || 0) + 1);
+        });
+        const duplicates = Array.from(keyCount.entries()).filter(([, count]) => count > 1);
+        console.warn('[ModelsScreen] Duplicates:', duplicates);
+      }
       
       modelsStore.setAvailableModels(modelsWithKeys);
     } catch (e) {

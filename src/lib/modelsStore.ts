@@ -47,10 +47,15 @@ export const useModelsStore = create<ModelsState>()(
         const newSettings = { ...currentSettings };
         let maxOrder = Math.max(0, ...Object.values(currentSettings).map(s => s.order));
         
+        console.log('[ModelsStore] setAvailableModels called with', models.length, 'models');
+        
         const modelsWithKeys = models.map(model => ({
           ...model,
           uniqueKey: model.uniqueKey || `${model.provider}:${model.id}`,
         }));
+        
+        console.log('[ModelsStore] After ensuring keys:', modelsWithKeys.length);
+        console.log('[ModelsStore] Sample:', modelsWithKeys.slice(0, 3));
         
         modelsWithKeys.forEach((model) => {
           const key = model.uniqueKey!;
@@ -62,6 +67,8 @@ export const useModelsStore = create<ModelsState>()(
             };
           }
         });
+        
+        console.log('[ModelsStore] Storing', modelsWithKeys.length, 'models');
         
         set({ 
           availableModels: modelsWithKeys, 
