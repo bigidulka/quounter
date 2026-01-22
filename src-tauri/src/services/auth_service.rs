@@ -7,6 +7,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::net::TcpListener;
 use thiserror::Error;
+use std::process::{Command, Stdio};
 
 #[derive(Error, Debug)]
 pub enum AuthError {
@@ -237,11 +238,19 @@ impl AuthService {
         let is_device_flow = provider.is_device_flow();
         let file_prefix = provider.auth_file_prefix().to_string();
 
-        tokio::task::spawn_blocking(move || {
-            run_auth_process(&binary, &config, &flag, is_device_flow, &file_prefix)
-        })
-        .await
-        .unwrap_or_else(|e| AuthResult::failure(format!("Task error: {}", e)))
+        if is_device_flow {
+            tokio::task::spawn_blocking(move || {
+                run_device_flow_auth(&binary, &config, &flag, &file_prefix)
+            })
+            .await
+            .unwrap_or_else(|e| AuthResult::failure(format!("Task error: {}", e)))
+        } else {
+            tokio::task::spawn_blocking(move || {
+                run_auth_process(&binary, &config, &flag, false, &file_prefix)
+            })
+            .await
+            .unwrap_or_else(|e| AuthResult::failure(format!("Task error: {}", e)))
+        }
     }
 
     pub async fn authenticate_kiro(&self, method: KiroAuthMethod) -> AuthResult {
@@ -283,17 +292,23 @@ fn run_auth_process(
     let callback_received: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     let callback_clone = callback_received.clone();
 
-    let server_handle = start_callback_server(callback_port, callback_clone);
+    let server_handle = if !is_device_flow {
+        Some(start_callback_server(callback_port, callback_clone))
+    } else {
+        None
+    };
 
     let mut cmd = CommandBuilder::new(binary_path);
     cmd.arg("-config");
     cmd.arg(config_path);
     cmd.arg(auth_flag);
-    cmd.arg("-oauth-callback-port");
-    cmd.arg(callback_port.to_string());
+    if !is_device_flow {
+        cmd.arg("-oauth-callback-port");
+        cmd.arg(callback_port.to_string());
+    }
 
-    log::info!("[AuthService] Running: {:?} -config {:?} {} -oauth-callback-port {}", 
-               binary_path, config_path, auth_flag, callback_port);
+    log::info!("[AuthService] Running: {:?} -config {:?} {} (device_flow: {})", 
+               binary_path, config_path, auth_flag, is_device_flow);
 
     let pty_system = native_pty_system();
     let pair = match pty_system.openpty(PtySize {
@@ -342,7 +357,7 @@ fn run_auth_process(
     let mut output = String::new();
     let mut buffer = [0u8; 1024];
     let start = Instant::now();
-    let timeout = Duration::from_secs(180);
+    let timeout = Duration::from_secs(300);
     let mut callback_sent = false;
 
     loop {
@@ -399,21 +414,6 @@ fn run_auth_process(
                 let chunk = String::from_utf8_lossy(&buffer[..n]);
                 log::info!("[AuthService] Read {} bytes: {}", n, chunk.replace('\n', "\\n"));
                 output.push_str(&chunk);
-
-                if is_device_flow {
-                    let device_code = extract_device_code(&output);
-                    let verification_url = extract_url(&output);
-
-                    if device_code.is_some() && verification_url.is_some() {
-                        log::info!("[AuthService] Found device code and URL, returning early");
-                        drop(server_handle);
-                        return AuthResult::success("Authentication started")
-                            .with_device_flow(
-                                device_code.unwrap(),
-                                verification_url.unwrap(),
-                            );
-                    }
-                }
             }
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
             Err(e) => {
@@ -558,6 +558,92 @@ fn extract_url(output: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn run_device_flow_auth(
+    binary_path: &PathBuf,
+    config_path: &PathBuf,
+    auth_flag: &str,
+    file_prefix: &str,
+) -> AuthResult {
+    use std::io::BufRead;
+    
+    log::info!("[AuthService] Starting device flow auth with flag: {}, prefix: {}", auth_flag, file_prefix);
+    
+    let mut child = match Command::new(binary_path)
+        .arg("-config")
+        .arg(config_path)
+        .arg(auth_flag)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            log::error!("[AuthService] Failed to spawn device flow process: {}", e);
+            return AuthResult::failure(format!("Failed to start auth: {}", e));
+        }
+    };
+    
+    let stdout = match child.stdout.take() {
+        Some(s) => s,
+        None => {
+            log::error!("[AuthService] Failed to get stdout");
+            let _ = child.kill();
+            return AuthResult::failure("Failed to get stdout");
+        }
+    };
+    
+    let reader = std::io::BufReader::new(stdout);
+    let mut lines = reader.lines();
+    let mut output = String::new();
+    let mut device_code: Option<String> = None;
+    let mut verification_url: Option<String> = None;
+    
+    let start = Instant::now();
+    let code_timeout = Duration::from_secs(30);
+    
+    while start.elapsed() < code_timeout {
+        match lines.next() {
+            Some(Ok(line)) => {
+                log::info!("[AuthService] Device flow: {}", line);
+                output.push_str(&line);
+                output.push('\n');
+                
+                if device_code.is_none() {
+                    device_code = extract_device_code(&output);
+                }
+                if verification_url.is_none() {
+                    verification_url = extract_url(&output);
+                }
+                
+                if device_code.is_some() && verification_url.is_some() {
+                    log::info!("[AuthService] Got device code: {:?}, URL: {:?}", device_code, verification_url);
+                    log::info!("[AuthService] Process will continue in background, detaching...");
+                    
+                    std::mem::forget(child);
+                    
+                    return AuthResult::success("Enter the code on GitHub")
+                        .with_device_flow(
+                            device_code.unwrap(),
+                            verification_url.unwrap(),
+                        );
+                }
+            }
+            Some(Err(e)) => {
+                log::error!("[AuthService] Read error: {}", e);
+                let _ = child.kill();
+                return AuthResult::failure(format!("Read error: {}", e));
+            }
+            None => {
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+    }
+    
+    log::warn!("[AuthService] Timeout waiting for device code");
+    let _ = child.kill();
+    AuthResult::failure("Timeout waiting for device code")
 }
 
 #[cfg(test)]

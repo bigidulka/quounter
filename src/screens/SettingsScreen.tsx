@@ -145,9 +145,14 @@ export function SettingsScreen() {
   };
 
   return (
-    <div className="flex-1 p-6 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Settings</h1>
+        <div>
+          <h1 className="text-2xl font-bold">Settings</h1>
+          <p className="text-xs text-neutral-500 mt-1">
+            Configure proxy server and application preferences
+          </p>
+        </div>
         {proxyStatus.running && (
           <button
             onClick={loadProxyConfig}
@@ -164,7 +169,7 @@ export function SettingsScreen() {
         )}
       </div>
 
-      <div className="space-y-6">
+      <div className="flex-1 overflow-y-auto space-y-4">
         {/* Operating Mode Section */}
         <OperatingModeSection />
 
@@ -475,17 +480,18 @@ export function SettingsScreen() {
 
 function OperatingModeSection() {
   const settings = useSettingsStore();
+  const { proxyStatus } = useAppStore();
   
   const modes: OperatingMode[] = ["monitor", "localProxy", "remoteProxy"];
   
   const getIcon = (mode: OperatingMode) => {
     switch (mode) {
       case "monitor":
-        return <BarChart2 size={20} />;
+        return <BarChart2 size={16} />;
       case "localProxy":
-        return <Server size={20} />;
+        return <Server size={16} />;
       case "remoteProxy":
-        return <Globe size={20} />;
+        return <Globe size={16} />;
     }
   };
   
@@ -516,9 +522,11 @@ function OperatingModeSection() {
     }
   };
 
+  const canChangeMode = !proxyStatus.running;
+
   return (
     <SettingsSection title="Operating Mode" icon={<Settings2 size={20} />}>
-      <div className="space-y-3">
+      <div className="space-y-2">
         {modes.map((mode) => {
           const config = OperatingModeConfig[mode];
           const isSelected = settings.operatingMode === mode;
@@ -526,22 +534,24 @@ function OperatingModeSection() {
           return (
             <button
               key={mode}
-              onClick={() => settings.setOperatingMode(mode)}
+              onClick={() => canChangeMode && settings.setOperatingMode(mode)}
+              disabled={!canChangeMode}
               className={clsx(
-                "w-full p-4 rounded-lg border transition-all text-left",
-                getColorClass(mode, isSelected)
+                "w-full p-3 rounded-lg border transition-all text-left",
+                getColorClass(mode, isSelected),
+                !canChangeMode && "opacity-50 cursor-not-allowed"
               )}
             >
-              <div className="flex items-start gap-3">
-                <div className={clsx("mt-0.5", getIconColorClass(mode))}>
+              <div className="flex items-center gap-3">
+                <div className={clsx(getIconColorClass(mode))}>
                   {getIcon(mode)}
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-medium">{config.displayName}</span>
+                    <span className="text-sm font-medium">{config.displayName}</span>
                     {config.badge && (
                       <span className={clsx(
-                        "px-2 py-0.5 text-xs rounded-full",
+                        "px-1.5 py-0.5 text-xs rounded-full",
                         config.badge === "Default" 
                           ? "bg-green-500/20 text-green-400"
                           : "bg-yellow-500/20 text-yellow-400"
@@ -550,25 +560,17 @@ function OperatingModeSection() {
                       </span>
                     )}
                   </div>
-                  <p className="text-sm text-neutral-400 mt-1">{config.description}</p>
-                  <ul className="mt-2 space-y-1">
-                    {config.features.map((feature, idx) => (
-                      <li key={idx} className="text-xs text-neutral-500 flex items-center gap-1.5">
-                        <span className="w-1 h-1 rounded-full bg-neutral-600" />
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
+                  <p className="text-xs text-neutral-500 mt-0.5">{config.description}</p>
                 </div>
                 <div className={clsx(
-                  "w-5 h-5 rounded-full border-2 flex items-center justify-center",
+                  "w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0",
                   isSelected 
                     ? "border-current" 
                     : "border-neutral-600"
                 )}>
                   {isSelected && (
                     <div className={clsx(
-                      "w-2.5 h-2.5 rounded-full",
+                      "w-2 h-2 rounded-full",
                       OperatingModeConfig[mode].color === "green" && "bg-green-400",
                       OperatingModeConfig[mode].color === "blue" && "bg-blue-400",
                       OperatingModeConfig[mode].color === "purple" && "bg-purple-400"
@@ -580,6 +582,11 @@ function OperatingModeSection() {
           );
         })}
       </div>
+      {!canChangeMode && (
+        <p className="text-xs text-yellow-500 mt-2">
+          Stop the proxy to change operating mode.
+        </p>
+      )}
     </SettingsSection>
   );
 }
@@ -652,16 +659,16 @@ function RemoteProxySection() {
   return (
     <SettingsSection title="Remote Proxy Server" icon={<Globe size={20} />}>
       {settings.remoteConfig ? (
-        <div className="space-y-4">
-          <div className="p-4 bg-neutral-800 rounded-lg border border-neutral-700">
+        <div className="space-y-3">
+          <div className="p-3 bg-neutral-800 rounded-lg border border-neutral-700">
             <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-lg bg-purple-500/20 flex items-center justify-center">
-                  <Globe size={20} className="text-purple-400" />
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-purple-500/20 flex items-center justify-center">
+                  <Globe size={16} className="text-purple-400" />
                 </div>
                 <div>
-                  <p className="font-medium">{settings.remoteConfig.displayName}</p>
-                  <p className="text-xs text-neutral-500 font-mono truncate max-w-[250px]">
+                  <p className="text-sm font-medium">{settings.remoteConfig.displayName}</p>
+                  <p className="text-xs text-neutral-500 font-mono truncate max-w-[200px]">
                     {settings.remoteConfig.endpointURL}
                   </p>
                 </div>
@@ -674,7 +681,7 @@ function RemoteProxySection() {
                 <Trash2 size={16} />
               </button>
             </div>
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-2 flex items-center gap-2">
               <span
                 className={clsx(
                   "w-2 h-2 rounded-full",
@@ -698,9 +705,9 @@ function RemoteProxySection() {
           </div>
         </div>
       ) : (
-        <div className="text-center py-6">
-          <Globe size={32} className="mx-auto text-neutral-600 mb-3" />
-          <p className="text-neutral-400 text-sm mb-4">
+        <div className="text-center py-4">
+          <Globe size={28} className="mx-auto text-neutral-600 mb-2" />
+          <p className="text-neutral-400 text-sm mb-3">
             Connect to a remote CLIProxyAPI server
           </p>
           <button
@@ -876,11 +883,11 @@ function SettingsSection({
 }) {
   return (
     <div className="bg-neutral-900 rounded-xl border border-neutral-800 overflow-hidden">
-      <div className="px-4 py-3 border-b border-neutral-800 flex items-center gap-3">
+      <div className="px-4 py-2.5 border-b border-neutral-800 flex items-center gap-2">
         <span className="text-neutral-400">{icon}</span>
-        <h2 className="font-medium">{title}</h2>
+        <h2 className="text-sm font-medium">{title}</h2>
       </div>
-      <div className="p-4 space-y-4">{children}</div>
+      <div className="p-3 space-y-3">{children}</div>
     </div>
   );
 }
@@ -897,14 +904,14 @@ function SettingsRow({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4">
+    <div className="flex items-center justify-between gap-3">
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           <p className="text-sm font-medium">{label}</p>
           {badge}
         </div>
         {description && (
-          <p className="text-xs text-neutral-500">{description}</p>
+          <p className="text-xs text-neutral-500 mt-0.5">{description}</p>
         )}
       </div>
       <div className="flex-shrink-0">{children}</div>

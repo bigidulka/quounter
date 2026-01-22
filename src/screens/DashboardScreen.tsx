@@ -171,7 +171,7 @@ export function DashboardScreen() {
           authFiles={displayAuthFiles}
           connectedProviders={connectedProviders}
           providerCounts={providerCounts}
-          onGoToProviders={() => setCurrentPage("providers")}
+          onGoToProviders={() => setCurrentPage("accounts")}
         />
       </div>
     );
@@ -199,7 +199,7 @@ export function DashboardScreen() {
           authFiles={displayAuthFiles}
           connectedProviders={connectedProviders}
           providerCounts={providerCounts}
-          onGoToProviders={() => setCurrentPage("providers")}
+          onGoToProviders={() => setCurrentPage("accounts")}
         />
       </div>
     );
@@ -237,9 +237,14 @@ export function DashboardScreen() {
   }
 
   return (
-    <div className="flex-1 p-6 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Dashboard</h1>
+        <div>
+          <h1 className="text-2xl font-bold">Dashboard</h1>
+          <p className="text-xs text-neutral-500 mt-1">
+            Overview of your proxy status and accounts
+          </p>
+        </div>
         <button
           onClick={() => {
             refreshUsageStats();
@@ -257,7 +262,7 @@ export function DashboardScreen() {
         </button>
       </div>
 
-      <div className="space-y-6">
+      <div className="flex-1 overflow-y-auto space-y-6">
         {showGettingStarted && (
           <GettingStartedSection
             steps={getGettingStartedSteps(
@@ -271,7 +276,7 @@ export function DashboardScreen() {
             }}
             onAction={(stepId) => {
               if (stepId === "provider") {
-                setCurrentPage("providers");
+                setCurrentPage("accounts");
               }
               if (stepId === "agent") {
                 setCurrentPage("agents");
@@ -285,7 +290,7 @@ export function DashboardScreen() {
         <ProviderSection
           providers={connectedProviders}
           providerCounts={providerCounts}
-          onAddProvider={() => setCurrentPage("providers")}
+          onAddProvider={() => setCurrentPage("accounts")}
         />
 
         <EndpointSection

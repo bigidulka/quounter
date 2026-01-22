@@ -33,6 +33,7 @@ import {
   getQuotaColorClass,
   getQuotaBgClass,
 } from "../lib/quotaStore";
+import { useModelsStore } from "../lib/modelsStore";
 
 function SkeletonPulse({ className }: { className?: string }) {
   return (
@@ -117,9 +118,50 @@ export function QuotaScreen() {
     manualRefresh,
   } = useQuotaStore();
   const settings = useSettingsStore();
+  const { modelSettings } = useModelsStore();
   
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
   const [showStyleMenu, setShowStyleMenu] = useState(false);
+
+  const normalizeModelName = (name: string): string => {
+    return name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  };
+
+  const findModelSetting = (modelName: string) => {
+    const normalizedName = normalizeModelName(modelName);
+    
+    for (const [id, setting] of Object.entries(modelSettings)) {
+      if (normalizeModelName(id) === normalizedName) {
+        return setting;
+      }
+      if (normalizeModelName(id).includes(normalizedName) || normalizedName.includes(normalizeModelName(id))) {
+        return setting;
+      }
+    }
+    return null;
+  };
+
+  const filterAndSortModels = (models: ModelQuota[]): ModelQuota[] => {
+    return models
+      .filter((model) => {
+        const setting = findModelSetting(model.name);
+        return setting?.enabled !== false;
+      })
+      .sort((a, b) => {
+        const settingA = findModelSetting(a.name);
+        const settingB = findModelSetting(b.name);
+        const orderA = settingA?.order ?? 999;
+        const orderB = settingB?.order ?? 999;
+        return orderA - orderB;
+      });
+  };
+
+  const applyModelSettings = (quotaList: QuotaInfo[]): QuotaInfo[] => {
+    return quotaList.map((quota) => ({
+      ...quota,
+      models: filterAndSortModels(quota.models),
+    }));
+  };
 
   const displayStyles: { id: QuotaDisplayStyle; label: string; icon: React.ReactNode }[] = [
     { id: "card", label: "Detailed Cards", icon: <LayoutGrid size={14} /> },
@@ -153,9 +195,10 @@ export function QuotaScreen() {
     }
   }, [quotas, selectedProvider]);
 
+  const filteredQuotas = applyModelSettings(quotas);
   const displayQuotas = settings.aggregateAccountsByProvider
-    ? aggregateQuotasByProvider(quotas)
-    : quotas;
+    ? aggregateQuotasByProvider(filteredQuotas)
+    : filteredQuotas;
   const groupedQuotas = getGroupedQuotas(displayQuotas);
   const providers = Object.keys(groupedQuotas);
 
@@ -197,16 +240,14 @@ export function QuotaScreen() {
   return (
     <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
+        <div>
           <h1 className="text-2xl font-bold">Quota</h1>
-          {lastUpdated && (
-            <span className="text-xs text-neutral-500">
-              Updated {formatTimeAgo(lastUpdated)}
-            </span>
-          )}
-          {isBackgroundRefreshing && (
-            <Loader2 size={14} className="animate-spin text-neutral-500" />
-          )}
+          <p className="text-xs text-neutral-500 mt-1">
+            {lastUpdated 
+              ? `Updated ${formatTimeAgo(lastUpdated)}` 
+              : "Monitor your usage quotas across providers"}
+            {isBackgroundRefreshing && " • Refreshing..."}
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <div className="relative">
@@ -464,8 +505,6 @@ function AccountQuotaCard({
     if (b.percentage < 0) return -1;
     return a.percentage - b.percentage;
   });
-  const lowestModel = sortedModels[0];
-  const otherModels = sortedModels.slice(1);
   const displayLowest = displayMode === "remaining" && lowestQuota >= 0
     ? Math.max(0, 100 - lowestQuota)
     : lowestQuota;
@@ -474,7 +513,10 @@ function AccountQuotaCard({
   const showRing = displayStyle === "ring";
 
   return (
-    <div className="bg-neutral-900 rounded-xl border border-neutral-800 overflow-hidden">
+    <div 
+      className="bg-neutral-900 rounded-xl border border-neutral-800 overflow-hidden"
+      style={{ borderLeftColor: color, borderLeftWidth: 3 }}
+    >
       <button
         onClick={() => showModels && setIsExpanded(!isExpanded)}
         className="w-full px-4 py-3 flex items-center justify-between hover:bg-neutral-800/50 transition-colors"
@@ -488,7 +530,7 @@ function AccountQuotaCard({
           </div>
           <div className="text-left">
             <div className="flex items-center gap-2">
-              <p className="font-medium">{displayAccount}</p>
+              <p className="text-sm font-medium">{displayAccount}</p>
               <SubscriptionBadge
                 subscriptionInfo={quota.subscription_info}
                 planType={quota.plan_type}
@@ -544,67 +586,29 @@ function AccountQuotaCard({
       </button>
 
       {showLowestBar && (
-        <div className="px-4 pb-4 space-y-3">
-          {lowestModel ? (
-            <div className="p-3 rounded-lg bg-neutral-800/50">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-sm font-medium">
-                  {formatModelName(lowestModel.name)}
+        <div className="px-4 pb-4 space-y-1">
+          {sortedModels.map((model, index) => {
+            const displayValue = displayMode === "remaining"
+              ? Math.max(0, 100 - model.percentage)
+              : model.percentage;
+            return (
+              <div key={`${model.name}-${index}`} className="flex items-center justify-between text-xs">
+                <span className="text-neutral-400 truncate">
+                  {formatModelName(model.name)}
                 </span>
-                <span
-                  className={clsx(
-                    "text-sm font-semibold",
-                    getQuotaColorClass(displayLowest)
-                  )}
-                >
-                  {displayLowest >= 0 ? `${Math.round(displayLowest)}%` : "—"}
-                </span>
-              </div>
-              <div className="h-2 bg-neutral-800 rounded-full overflow-hidden">
-                {displayLowest >= 0 && (
-                  <div
-                    className={clsx(
-                      "h-full rounded-full transition-all",
-                      getQuotaBgClass(displayLowest)
-                    )}
-                    style={{ width: `${Math.max(0, Math.min(100, displayLowest))}%` }}
-                  />
-                )}
-              </div>
-              {lowestModel.reset_at && (
-                <div className="mt-2 text-xs text-neutral-500">
-                  {formatResetTime(lowestModel.reset_at)}
-                </div>
-              )}
-            </div>
-          ) : null}
-
-          {otherModels.length > 0 && (
-            <div className="space-y-1">
-              {otherModels.map((model, index) => {
-                const displayValue = displayMode === "remaining"
-                  ? Math.max(0, 100 - model.percentage)
-                  : model.percentage;
-                return (
-                  <div key={`${model.name}-${index}`} className="flex items-center justify-between text-xs">
-                    <span className="text-neutral-400 truncate">
-                      {formatModelName(model.name)}
+                <div className="flex items-center gap-2">
+                  {model.reset_at && (
+                    <span className="text-neutral-600">
+                      {formatResetTime(model.reset_at)}
                     </span>
-                    <div className="flex items-center gap-2">
-                      {model.reset_at && (
-                        <span className="text-neutral-600">
-                          {formatResetTime(model.reset_at)}
-                        </span>
-                      )}
-                      <span className={getQuotaColorClass(displayValue)}>
-                        {displayValue >= 0 ? `${Math.round(displayValue)}%` : "—"}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  )}
+                  <span className={getQuotaColorClass(displayValue)}>
+                    {displayValue >= 0 ? `${Math.round(displayValue)}%` : "—"}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

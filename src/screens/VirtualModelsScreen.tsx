@@ -72,9 +72,14 @@ export function VirtualModelsScreen() {
   }
 
   return (
-    <div className="flex-1 p-6 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Virtual Models</h1>
+        <div>
+          <h1 className="text-2xl font-bold">Virtual Models</h1>
+          <p className="text-xs text-neutral-500 mt-1">
+            Create custom model names with automatic fallback chains
+          </p>
+        </div>
         <button
           onClick={loadConfig}
           disabled={isLoading}
@@ -95,7 +100,7 @@ export function VirtualModelsScreen() {
         </div>
       )}
 
-      <div className="space-y-6">
+      <div className="flex-1 overflow-y-auto space-y-6">
         <div className="bg-neutral-900 rounded-xl border border-neutral-800 p-5">
           <div className="flex items-center gap-3 mb-4">
             <Layers size={20} className="text-blue-500" />

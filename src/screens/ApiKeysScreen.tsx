@@ -142,13 +142,18 @@ export function ApiKeysScreen() {
   }
 
   return (
-    <div className="flex-1 p-6 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">API Keys</h1>
+        <div>
+          <h1 className="text-2xl font-bold">API Keys</h1>
+          <p className="text-xs text-neutral-500 mt-1">
+            Manage authentication keys for CLI agents
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <button
             onClick={handleGenerateKey}
-            className="flex items-center gap-2 px-3 py-2 bg-purple-600 hover:bg-purple-700 rounded-lg text-sm transition-colors"
+            className="flex items-center gap-2 px-3 py-2 bg-purple-600 hover:bg-purple-500 rounded-lg text-sm font-medium transition-colors"
             title="Generate random API key"
           >
             <Wand2 size={16} />
@@ -156,7 +161,7 @@ export function ApiKeysScreen() {
           </button>
           <button
             onClick={() => setShowingAddKey(true)}
-            className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm transition-colors"
+            className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium transition-colors"
           >
             <Plus size={16} />
             Add
@@ -175,6 +180,8 @@ export function ApiKeysScreen() {
           </button>
         </div>
       </div>
+
+      <div className="flex-1 overflow-y-auto">
 
       {error && (
         <div className="mb-4 p-3 bg-red-500/20 border border-red-500/50 rounded-lg text-red-400 text-sm">
@@ -351,6 +358,7 @@ export function ApiKeysScreen() {
         <code className="block bg-neutral-800 px-3 py-2 rounded text-xs font-mono text-neutral-300">
           Authorization: Bearer YOUR_API_KEY
         </code>
+      </div>
       </div>
     </div>
   );

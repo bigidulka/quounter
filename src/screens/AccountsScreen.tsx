@@ -3,7 +3,7 @@ import { useAppStore } from "../lib/store";
 import { useAccountsStore } from "../lib/accountsStore";
 import { useSettingsStore, maskSensitive } from "../lib/settingsStore";
 import { clsx } from "clsx";
-import { Trash2, RefreshCw, Loader2, Plus, X, ChevronDown, ChevronRight, Copy, Check, RotateCcw } from "lucide-react";
+import { Trash2, RefreshCw, Loader2, Plus, X, Copy, Check, RotateCcw } from "lucide-react";
 import { deleteAuthFile, authenticate, authenticateKiro, Provider, getAllProviders, AuthFile, AuthProviderType, KiroAuthMethod, startOAuth, getOAuthStatus, submitOAuthCallback, OAuthProviderType } from "../lib/api";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ProviderIcon, getProviderDisplayName, getProviderColor } from "../components/ProviderIcon";
@@ -37,61 +37,27 @@ const KIRO_AUTH_METHODS: { id: KiroAuthMethod; name: string }[] = [
   { id: "aws-login", name: "AWS Login" },
 ];
 
-interface ProviderGroupProps {
+function AccountCard({ 
+  file, 
+  provider,
+  onDelete, 
+  onReauthenticate, 
+  hideSensitiveInfo 
+}: { 
+  file: AuthFile;
   provider: string;
-  accounts: AuthFile[];
   onDelete: (name: string) => void;
-  onReauthenticate?: (providerId: string, accountName: string) => void;
+  onReauthenticate?: (providerId: string) => void;
   hideSensitiveInfo: boolean;
-}
-
-function ProviderCountRing({ count, maxCount, color }: { count: number; maxCount: number; color: string }) {
-  const radius = 5;
-  const circumference = 2 * Math.PI * radius;
-  const progress = maxCount > 0 ? Math.min(1, count / maxCount) : 0;
-  const offset = circumference * (1 - progress);
-  const displayCount = count > 99 ? "99+" : count.toString();
-
-  return (
-    <div className="relative w-[14px] h-[14px] flex items-center justify-center">
-      <svg width="14" height="14" className="transform -rotate-90">
-        <circle
-          cx="7"
-          cy="7"
-          r={radius}
-          fill="none"
-          stroke="#374151"
-          strokeWidth="2"
-        />
-        <circle
-          cx="7"
-          cy="7"
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      <span className="absolute text-[9px] font-semibold text-neutral-200 leading-none">
-        {displayCount}
-      </span>
-    </div>
-  );
-}
-
-function ProviderDisclosureGroup({ provider, accounts, onDelete, onReauthenticate, hideSensitiveInfo }: ProviderGroupProps) {
-  const [isExpanded, setIsExpanded] = useState(true);
+}) {
   const color = getProviderColor(provider);
 
-  const getDisplayName = (file: AuthFile): string => {
+  const getDisplayName = (): string => {
     const name = file.email || file.account || file.name;
     return hideSensitiveInfo ? maskSensitive(name) : name;
   };
 
-  const needsReauth = (file: AuthFile): boolean => {
+  const needsReauth = (): boolean => {
     return file.status === "error" && Boolean(
       file.status_message?.toLowerCase().includes("403") ||
       file.status_message?.toLowerCase().includes("unauthorized") ||
@@ -101,110 +67,69 @@ function ProviderDisclosureGroup({ provider, accounts, onDelete, onReauthenticat
   };
 
   return (
-    <div className="bg-neutral-900 rounded-xl border border-neutral-800 overflow-hidden">
-<button
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full px-4 py-3 flex items-center gap-3 hover:bg-neutral-800/50 transition-colors"
-        style={{ borderLeftColor: color, borderLeftWidth: 3 }}
-      >
-{isExpanded ? (
-          <ChevronDown size={16} className="text-neutral-500 flex-shrink-0" />
-        ) : (
-          <ChevronRight size={16} className="text-neutral-500 flex-shrink-0" />
-        )}
-        
-        <ProviderIcon provider={provider} size={20} />
-        
-        <span className="font-medium flex-1 text-left">
-          {getProviderDisplayName(provider)}
-        </span>
-        
-        <span className="text-xs text-neutral-500">
-          {accounts.length} accounts
-        </span>
-      </button>
-
-{isExpanded && (
-        <div className="divide-y divide-neutral-800 border-t border-neutral-800">
-          {accounts.map((file) => (
-            <div
-              key={file.id}
-              className="px-4 py-3 flex items-center justify-between hover:bg-neutral-800/50 transition-colors"
-            >
-              <div className="flex items-center gap-3 pl-7">
-                <div
-                  className={clsx(
-                    "w-2 h-2 rounded-full flex-shrink-0",
-                    file.status === "ready" && !file.disabled && !file.unavailable
-                      ? "bg-green-500"
-                      : file.status === "cooling"
-                      ? "bg-orange-500"
-                      : file.status === "error"
-                      ? "bg-red-500"
-                      : "bg-neutral-500"
-                  )}
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium truncate">
-                    {getDisplayName(file)}
-                  </p>
-                  {file.status_message && (
-                    <p className="text-xs text-neutral-500 truncate">{file.status_message}</p>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <span
-                  className={clsx(
-                    "px-2 py-1 rounded text-xs",
-                    file.status === "ready"
-                      ? "bg-green-500/20 text-green-400"
-                      : file.status === "cooling"
-                      ? "bg-orange-500/20 text-orange-400"
-                      : file.status === "error"
-                      ? "bg-red-500/20 text-red-400"
-                      : "bg-neutral-500/20 text-neutral-400"
-                  )}
-                >
-                  {file.status}
-                </span>
-                {file.disabled && (
-                  <span className="px-2 py-1 rounded text-xs bg-neutral-500/20 text-neutral-400">
-                    disabled
-                  </span>
-                )}
-                {needsReauth(file) && onReauthenticate && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onReauthenticate(provider, file.name);
-                    }}
-                    className="p-1.5 text-yellow-500 hover:text-yellow-400 hover:bg-yellow-500/10 rounded transition-colors"
-                    title="Re-authenticate"
-                  >
-                    <RotateCcw size={14} />
-                  </button>
-                )}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDelete(file.name);
-                  }}
-                  className="p-1.5 text-neutral-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            </div>
-          ))}
+    <div
+      className="bg-neutral-900 rounded-xl border border-neutral-800 px-4 py-3 flex items-center justify-between hover:bg-neutral-800/50 transition-colors"
+      style={{ borderLeftColor: color, borderLeftWidth: 3 }}
+    >
+      <div className="flex items-center gap-3">
+        <div
+          className="w-10 h-10 rounded-lg flex items-center justify-center"
+          style={{ backgroundColor: `${color}20` }}
+        >
+          <ProviderIcon provider={provider} size={24} />
         </div>
-      )}
+        <div className="min-w-0">
+          <p className="text-sm font-medium truncate">
+            {getDisplayName()}
+          </p>
+          <p className="text-xs text-neutral-500">
+            {getProviderDisplayName(provider)}
+            {file.status_message && ` • ${file.status_message}`}
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 flex-shrink-0">
+        <span
+          className={clsx(
+            "px-2 py-1 rounded text-xs",
+            file.status === "ready"
+              ? "bg-green-500/20 text-green-400"
+              : file.status === "cooling"
+              ? "bg-orange-500/20 text-orange-400"
+              : file.status === "error"
+              ? "bg-red-500/20 text-red-400"
+              : "bg-neutral-500/20 text-neutral-400"
+          )}
+        >
+          {file.status}
+        </span>
+        {file.disabled && (
+          <span className="px-2 py-1 rounded text-xs bg-neutral-500/20 text-neutral-400">
+            disabled
+          </span>
+        )}
+        {needsReauth() && onReauthenticate && (
+          <button
+            onClick={() => onReauthenticate(provider)}
+            className="p-1.5 text-yellow-500 hover:text-yellow-400 hover:bg-yellow-500/10 rounded transition-colors"
+            title="Re-authenticate"
+          >
+            <RotateCcw size={14} />
+          </button>
+        )}
+        <button
+          onClick={() => onDelete(file.name)}
+          className="p-1.5 text-neutral-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
     </div>
   );
 }
 
-export function ProvidersScreen() {
+export function AccountsScreen() {
   const { proxyStatus, authFiles, refreshAuthFiles, isLoading } = useAppStore();
   const accountsStore = useAccountsStore();
   const { hideSensitiveInfo } = useSettingsStore();
@@ -249,16 +174,16 @@ export function ProvidersScreen() {
   }, [proxyStatus.running, authFiles, accountsStore.localAuthFiles]);
 
   const pollForNewAuthFiles = (provider: string) => {
-    const startCount = authFiles.filter(f => f.provider === provider || (provider === "github-copilot" && f.provider === "copilot")).length;
+    const startCount = authFiles.filter(f => f.provider === provider || (provider === "github-copilot" && (f.provider === "copilot" || f.provider === "github-copilot"))).length;
     let attempts = 0;
-    const maxAttempts = 90;
+    const maxAttempts = 150;
 
     const interval = setInterval(async () => {
       attempts++;
       await refreshAuthFiles();
       
       const freshAuthFiles = useAppStore.getState().authFiles;
-      const currentCount = freshAuthFiles.filter(f => f.provider === provider || (provider === "github-copilot" && f.provider === "copilot")).length;
+      const currentCount = freshAuthFiles.filter(f => f.provider === provider || (provider === "github-copilot" && (f.provider === "copilot" || f.provider === "github-copilot"))).length;
       
       if (currentCount > startCount) {
         clearInterval(interval);
@@ -538,8 +463,6 @@ export function ProvidersScreen() {
     }
   }, [sortedProviders, selectedProvider]);
 
-  const totalAccountCount = displayAuthFiles.length;
-
   const handleRefresh = async () => {
     if (proxyStatus.running) {
       await refreshAuthFiles();
@@ -554,28 +477,37 @@ export function ProvidersScreen() {
   const isRefreshing = isLoading || accountsStore.isLoadingAuthFiles;
 
   return (
-    <div className="flex-1 p-6 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold">Providers</h1>
-          {!proxyStatus.running && (
-            <p className="text-xs text-neutral-500 mt-1">
-              Viewing local auth files • Start proxy to add or manage accounts
-            </p>
-          )}
+          <h1 className="text-2xl font-bold">Accounts</h1>
+          <p className="text-xs text-neutral-500 mt-1">
+            {proxyStatus.running 
+              ? "Manage connected provider accounts" 
+              : "Viewing local auth files • Start proxy to add or manage accounts"}
+          </p>
         </div>
-        <button
-          onClick={handleRefresh}
-          disabled={isRefreshing}
-          className="flex items-center gap-2 px-3 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-sm transition-colors disabled:opacity-50"
-        >
-          {isRefreshing ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : (
-            <RefreshCw size={16} />
-          )}
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium transition-colors"
+          >
+            <Plus size={16} />
+            Add Account
+          </button>
+          <button
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="flex items-center gap-2 px-3 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-sm transition-colors disabled:opacity-50"
+          >
+            {isRefreshing ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <RefreshCw size={16} />
+            )}
+            Refresh
+          </button>
+        </div>
       </div>
 
       {sortedProviders.length > 1 && (
@@ -583,8 +515,6 @@ export function ProvidersScreen() {
           {sortedProviders.map((provider) => {
             const isSelected = selectedProvider === provider;
             const count = groupedByProvider[provider]?.length ?? 0;
-            const maxCount = Math.max(...sortedProviders.map((key) => groupedByProvider[key]?.length ?? 0));
-            const color = getProviderColor(provider);
 
             return (
               <button
@@ -599,7 +529,16 @@ export function ProvidersScreen() {
               >
                 <ProviderIcon provider={provider} size={16} />
                 <span>{getProviderDisplayName(provider)}</span>
-                <ProviderCountRing count={count} maxCount={maxCount} color={color} />
+                {count > 1 && (
+                  <span
+                    className={clsx(
+                      "text-xs font-semibold px-1.5 py-0.5 rounded-full",
+                      isSelected ? "bg-neutral-600" : "bg-neutral-800"
+                    )}
+                  >
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -637,26 +576,7 @@ export function ProvidersScreen() {
         </div>
       )}
 
-      <div className="mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold flex items-center gap-2">
-            Your Accounts
-            {totalAccountCount > 0 && (
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-neutral-700 text-neutral-300">
-                {totalAccountCount}
-              </span>
-            )}
-          </h2>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm font-medium transition-colors"
-          >
-            <Plus size={16} />
-            Add Account
-          </button>
-        </div>
-
-        
+      <div className="flex-1 overflow-y-auto">
         {sortedProviders.length === 0 ? (
           <div className="text-center py-12 bg-neutral-900 rounded-xl border border-neutral-800">
             <div className="w-16 h-16 mx-auto mb-4 bg-neutral-800 rounded-full flex items-center justify-center">
@@ -676,29 +596,29 @@ export function ProvidersScreen() {
         ) : (
           <div className="space-y-3">
             {selectedProvider && groupedByProvider[selectedProvider] ? (
-              <ProviderDisclosureGroup
-                key={selectedProvider}
-                provider={selectedProvider}
-                accounts={groupedByProvider[selectedProvider]}
-                onDelete={handleDelete}
-                onReauthenticate={(providerId) => {
-                  handleAddAccount(providerId);
-                }}
-                hideSensitiveInfo={hideSensitiveInfo}
-              />
-            ) : (
-              sortedProviders.map((provider) => (
-                <ProviderDisclosureGroup
-                  key={provider}
-                  provider={provider}
-                  accounts={groupedByProvider[provider]}
+              groupedByProvider[selectedProvider].map((file) => (
+                <AccountCard
+                  key={file.id}
+                  file={file}
+                  provider={selectedProvider}
                   onDelete={handleDelete}
-                  onReauthenticate={(providerId) => {
-                    handleAddAccount(providerId);
-                  }}
+                  onReauthenticate={(providerId: string) => handleAddAccount(providerId)}
                   hideSensitiveInfo={hideSensitiveInfo}
                 />
               ))
+            ) : (
+              sortedProviders.map((provider) =>
+                groupedByProvider[provider].map((file) => (
+                  <AccountCard
+                    key={file.id}
+                    file={file}
+                    provider={provider}
+                    onDelete={handleDelete}
+                    onReauthenticate={(providerId: string) => handleAddAccount(providerId)}
+                    hideSensitiveInfo={hideSensitiveInfo}
+                  />
+                ))
+              )
             )}
           </div>
         )}

@@ -80,9 +80,14 @@ export function StrategyScreen() {
   }
 
   return (
-    <div className="flex-1 p-6 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Routing Strategy</h1>
+        <div>
+          <h1 className="text-2xl font-bold">Routing Strategy</h1>
+          <p className="text-xs text-neutral-500 mt-1">
+            Configure how requests are distributed across accounts
+          </p>
+        </div>
         <button
           onClick={loadProxyConfig}
           disabled={isLoadingConfig}
@@ -97,7 +102,7 @@ export function StrategyScreen() {
         </button>
       </div>
 
-      <div className="space-y-6">
+      <div className="flex-1 overflow-y-auto space-y-6">
         {/* Routing Strategy */}
         <div className="bg-neutral-900 rounded-xl border border-neutral-800 overflow-hidden">
           <div className="px-4 py-3 border-b border-neutral-800 flex items-center gap-3">
