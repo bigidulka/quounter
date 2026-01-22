@@ -659,6 +659,12 @@ async fn fetch_request_history(state: State<'_, AppState>) -> Result<serde_json:
                                 let output_tokens = detail.tokens.as_ref()
                                     .and_then(|t| t.output_tokens)
                                     .unwrap_or(0);
+                                let reasoning_tokens = detail.tokens.as_ref()
+                                    .and_then(|t| t.reasoning_tokens);
+                                let cached_tokens = detail.tokens.as_ref()
+                                    .and_then(|t| t.cached_tokens);
+                                let total_tokens = detail.tokens.as_ref()
+                                    .and_then(|t| t.total_tokens);
                                 
                                 total_input_tokens += input_tokens;
                                 total_output_tokens += output_tokens;
@@ -667,17 +673,18 @@ async fn fetch_request_history(state: State<'_, AppState>) -> Result<serde_json:
                                     "id": format!("{}-{}-{}", api_key, model_name, detail.timestamp.clone().unwrap_or_default()),
                                     "timestamp": detail.timestamp,
                                     "method": "POST",
-                                    "endpoint": "/v1/chat/completions",
+                                    "endpoint": api_key,
                                     "provider": api_key,
                                     "model": model_name,
-                                    "resolvedModel": model_name,
-                                    "resolvedProvider": api_key,
+                                    "source": detail.source,
+                                    "authIndex": detail.auth_index,
                                     "inputTokens": input_tokens,
                                     "outputTokens": output_tokens,
-                                    "durationMs": 0,
+                                    "reasoningTokens": reasoning_tokens,
+                                    "cachedTokens": cached_tokens,
+                                    "totalTokens": total_tokens,
                                     "statusCode": if detail.failed.unwrap_or(false) { 500 } else { 200 },
-                                    "requestSize": 0,
-                                    "responseSize": 0,
+                                    "failed": detail.failed,
                                     "errorMessage": if detail.failed.unwrap_or(false) { Some("Request failed") } else { None::<&str> }
                                 }));
                             }
@@ -711,8 +718,7 @@ async fn fetch_request_history(state: State<'_, AppState>) -> Result<serde_json:
             "successfulRequests": success_count,
             "failedRequests": failure_count,
             "totalInputTokens": total_input_tokens,
-            "totalOutputTokens": total_output_tokens,
-            "averageDurationMs": 0
+            "totalOutputTokens": total_output_tokens
         }
     }))
 }

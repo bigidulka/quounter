@@ -165,6 +165,7 @@ export interface ModelQuota {
   limit: number;
   percentage: number;
   reset_at?: string;
+  reset_at_full?: string;
 }
 
 export interface SubscriptionInfo {
@@ -281,14 +282,15 @@ export interface RequestLogEntry {
   endpoint: string;
   provider?: string;
   model?: string;
-  resolvedModel?: string;
-  resolvedProvider?: string;
+  source?: string;
+  authIndex?: string;
   inputTokens?: number;
   outputTokens?: number;
-  durationMs: number;
+  reasoningTokens?: number;
+  cachedTokens?: number;
+  totalTokens?: number;
   statusCode?: number;
-  requestSize: number;
-  responseSize: number;
+  failed?: boolean;
   errorMessage?: string;
 }
 
@@ -298,7 +300,6 @@ export interface RequestHistoryStats {
   failedRequests: number;
   totalInputTokens: number;
   totalOutputTokens: number;
-  averageDurationMs: number;
 }
 
 export interface RequestHistoryResponse {
