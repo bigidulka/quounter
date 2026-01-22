@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAppStore } from "../lib/store";
-import { useQuotaStore, getGroupedQuotas, getLowestQuotaForProvider } from "../lib/quotaStore";
-import { useSettingsStore, maskSensitive } from "../lib/settingsStore";
+import { useQuotaStore, getGroupedQuotas, getLowestQuotaForProvider, aggregateQuotasForProvider } from "../lib/quotaStore";
+import { useSettingsStore } from "../lib/settingsStore";
 import { ProviderIcon, getProviderDisplayName } from "./ProviderIcon";
 import { QuotaInfo } from "../lib/api";
 import { clsx } from "clsx";
@@ -45,8 +45,6 @@ export function TrayMenu({ onOpenApp, onQuit }: TrayMenuProps) {
     setTimeout(() => setCopiedUrl(false), 2000);
   };
 
-  const currentProviderQuotas = selectedProvider ? groupedQuotas[selectedProvider] || [] : [];
-
   return (
     <div className="w-80 bg-neutral-900 border border-neutral-700 rounded-xl shadow-2xl overflow-hidden">
       <TrayHeader isLoading={isBackgroundRefreshing} onRefresh={manualRefresh} />
@@ -72,24 +70,20 @@ export function TrayMenu({ onOpenApp, onQuit }: TrayMenuProps) {
           />
 
           <div className="max-h-64 overflow-y-auto">
-            {currentProviderQuotas.length > 0 ? (
-              currentProviderQuotas.slice(0, 3).map((quota, index) => (
-                <TrayAccountCard
-                  key={`${quota.provider}-${quota.account}-${index}`}
-                  quota={quota}
-                  hideSensitiveInfo={settings.hideSensitiveInfo}
-                  displayMode={settings.quotaDisplayMode}
-                />
-              ))
+            {selectedProvider && groupedQuotas[selectedProvider] ? (
+              (() => {
+                const aggregated = aggregateQuotasForProvider(groupedQuotas[selectedProvider]);
+                return aggregated ? (
+                  <TrayAggregatedCard
+                    quota={aggregated}
+                    displayMode={settings.quotaDisplayMode}
+                  />
+                ) : (
+                  <TrayEmptyState />
+                );
+              })()
             ) : (
               <TrayEmptyState />
-            )}
-            {currentProviderQuotas.length > 3 && (
-              <div className="px-4 py-2 text-center">
-                <span className="text-xs text-neutral-500">
-                  +{currentProviderQuotas.length - 3} more accounts
-                </span>
-              </div>
             )}
           </div>
         </>
@@ -251,21 +245,14 @@ function TrayProviderPicker({
   );
 }
 
-function TrayAccountCard({
+function TrayAggregatedCard({
   quota,
-  hideSensitiveInfo,
   displayMode,
 }: {
   quota: QuotaInfo;
-  hideSensitiveInfo: boolean;
   displayMode: "used" | "remaining";
 }) {
-  const displayAccount = hideSensitiveInfo
-    ? maskSensitive(quota.account)
-    : quota.account;
-
   const sortedModels = [...quota.models].sort((a, b) => a.percentage - b.percentage);
-  const lowestModel = sortedModels[0];
 
   const getDisplayValue = (percentage: number) => {
     if (displayMode === "remaining") {
@@ -289,62 +276,49 @@ function TrayAccountCard({
   };
 
   return (
-    <div className="mx-3 my-2 p-3 bg-neutral-800/30 rounded-lg hover:bg-neutral-800/50 transition-colors">
-      <div className="flex items-center justify-between mb-2">
+    <div className="mx-3 my-2 p-3 bg-neutral-800/30 rounded-lg">
+      <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <ProviderIcon provider={quota.provider} size={14} />
-          <span className="text-xs font-medium text-neutral-300 truncate max-w-[140px]">
-            {displayAccount}
+          <ProviderIcon provider={quota.provider} size={16} />
+          <span className="text-xs font-medium text-neutral-300">
+            {getProviderDisplayName(quota.provider)}
           </span>
         </div>
-        {quota.plan_type && (
-          <span className="text-[10px] px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded">
-            {quota.plan_type}
-          </span>
-        )}
+        <span className="text-[10px] px-1.5 py-0.5 bg-neutral-700 text-neutral-400 rounded">
+          {quota.account}
+        </span>
       </div>
 
-      {lowestModel && (
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-neutral-500 truncate max-w-[160px]">
-              {lowestModel.name}
-            </span>
-            <span className={clsx("font-bold", getStatusColor(lowestModel.percentage))}>
-              {Math.round(getDisplayValue(lowestModel.percentage))}%
-            </span>
-          </div>
-          <div className="h-1.5 bg-neutral-700 rounded-full overflow-hidden">
-            <div
-              className={clsx("h-full rounded-full transition-all", getBgClass(lowestModel.percentage))}
-              style={{ width: `${getDisplayValue(lowestModel.percentage)}%` }}
-            />
-          </div>
-          {lowestModel.reset_at && (
-            <div className="text-[10px] text-neutral-600">
-              Resets {formatResetTime(lowestModel.reset_at)}
-            </div>
-          )}
-        </div>
-      )}
-
-      {sortedModels.length > 1 && (
-        <div className="mt-2 pt-2 border-t border-neutral-700/50 space-y-1">
-          {sortedModels.slice(1, 3).map((model, idx) => (
-            <div key={idx} className="flex items-center justify-between text-[10px]">
-              <span className="text-neutral-500 truncate max-w-[140px]">{model.name}</span>
-              <span className={getStatusColor(model.percentage)}>
-                {Math.round(getDisplayValue(model.percentage))}%
+      <div className="space-y-2">
+        {sortedModels.map((model, idx) => (
+          <div key={idx} className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-neutral-400 truncate max-w-[160px]">
+                {model.name}
               </span>
+              <div className="flex items-center gap-2">
+                {model.reset_at && (
+                  <span className="text-[10px] text-neutral-600">
+                    {formatResetTime(model.reset_at)}
+                    {model.reset_at_full && model.reset_at_full !== model.reset_at && (
+                      <span className="text-neutral-700"> → {formatResetTime(model.reset_at_full)}</span>
+                    )}
+                  </span>
+                )}
+                <span className={clsx("font-bold", getStatusColor(model.percentage))}>
+                  {Math.round(getDisplayValue(model.percentage))}%
+                </span>
+              </div>
             </div>
-          ))}
-          {sortedModels.length > 3 && (
-            <div className="text-[10px] text-neutral-600 text-center">
-              +{sortedModels.length - 3} more models
+            <div className="h-1.5 bg-neutral-700 rounded-full overflow-hidden">
+              <div
+                className={clsx("h-full rounded-full transition-all", getBgClass(model.percentage))}
+                style={{ width: `${getDisplayValue(model.percentage)}%` }}
+              />
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

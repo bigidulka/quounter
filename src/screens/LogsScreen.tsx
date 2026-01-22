@@ -17,10 +17,13 @@ interface RequestLog {
   resolvedProvider?: string;
   inputTokens?: number;
   outputTokens?: number;
-  durationMs: number;
+  reasoningTokens?: number;
+  cachedTokens?: number;
+  totalTokens?: number;
+  source?: string;
+  authIndex?: string;
   statusCode?: number;
-  requestSize: number;
-  responseSize: number;
+  failed?: boolean;
   errorMessage?: string;
 }
 
@@ -30,7 +33,6 @@ interface RequestStats {
   failedRequests: number;
   totalInputTokens: number;
   totalOutputTokens: number;
-  averageDurationMs: number;
 }
 
 export function LogsScreen() {
@@ -163,14 +165,10 @@ export function LogsScreen() {
   };
 
   const formatTokens = (count?: number) => {
-    if (!count) return "-";
+    if (count === undefined || count === null) return "-";
+    if (count === 0) return "0";
     if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
     return count.toString();
-  };
-
-  const formatDuration = (ms: number) => {
-    if (ms < 1000) return `${ms}ms`;
-    return `${(ms / 1000).toFixed(1)}s`;
   };
 
   const formatTimestamp = (ts: string) => {
@@ -351,14 +349,16 @@ export function LogsScreen() {
             </p>
           </div>
           <div>
-            <p className="text-xs text-neutral-500">Total Tokens</p>
+            <p className="text-xs text-neutral-500">Input Tokens</p>
             <p className="text-lg font-semibold">
-              {formatTokens(stats.totalInputTokens + stats.totalOutputTokens)}
+              {formatTokens(stats.totalInputTokens)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-neutral-500">Avg Duration</p>
-            <p className="text-lg font-semibold">{stats.averageDurationMs}ms</p>
+            <p className="text-xs text-neutral-500">Output Tokens</p>
+            <p className="text-lg font-semibold">
+              {formatTokens(stats.totalOutputTokens)}
+            </p>
           </div>
         </div>
       )}
@@ -380,16 +380,15 @@ export function LogsScreen() {
                   <tr className="text-left text-neutral-500 text-xs">
                     <th className="px-4 py-2 w-20">Time</th>
                     <th className="px-4 py-2 w-16">Status</th>
-                    <th className="px-4 py-2">Provider / Model</th>
-                    <th className="px-4 py-2 w-24 text-right">Tokens</th>
-                    <th className="px-4 py-2 w-20 text-right">Duration</th>
-                    <th className="px-4 py-2 w-32 text-right">Size</th>
+                    <th className="px-4 py-2">Source / Model</th>
+                    <th className="px-4 py-2 w-28 text-right">Input</th>
+                    <th className="px-4 py-2 w-28 text-right">Output</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-800/50">
                   {filteredRequests.map((req) => {
                     const isExpanded = expandedRows.has(req.id);
-                    const hasDetails = req.errorMessage || req.endpoint;
+                    const hasDetails = req.errorMessage || req.source || req.authIndex || req.reasoningTokens || req.cachedTokens;
                     return (
                       <React.Fragment key={req.id}>
                         <tr
@@ -423,49 +422,51 @@ export function LogsScreen() {
                           </td>
                           <td className="px-4 py-2">
                             <div className="flex flex-col">
-                              {req.resolvedModel && req.resolvedModel !== req.model ? (
-                                <div className="flex items-center gap-1 text-xs">
-                                  <span className="text-orange-400 font-medium">{req.model}</span>
-                                  <span className="text-neutral-600">→</span>
-                                  <span className="text-blue-400 font-medium">{req.resolvedProvider}</span>
-                                </div>
-                              ) : (
-                                <span className="font-medium text-neutral-200">
-                                  {req.provider ? req.provider.charAt(0).toUpperCase() + req.provider.slice(1) : "-"}
-                                </span>
-                              )}
+                              <span className="font-medium text-neutral-200">
+                                {req.source || req.provider || "unknown"}
+                              </span>
                               <span className="text-xs text-neutral-500 truncate max-w-xs">
-                                {req.resolvedModel || req.model || req.endpoint}
+                                {req.model || "-"}
                               </span>
                             </div>
                           </td>
-                          <td className="px-4 py-2 text-right font-mono text-xs text-neutral-400">
-                            {req.inputTokens || req.outputTokens ? (
-                              formatTokens((req.inputTokens || 0) + (req.outputTokens || 0))
-                            ) : (
-                              "-"
-                            )}
+                          <td className="px-4 py-2 text-right font-mono text-xs">
+                            <span className="text-blue-400">{formatTokens(req.inputTokens)}</span>
                           </td>
-                          <td className="px-4 py-2 text-right font-mono text-xs text-neutral-400">
-                            {formatDuration(req.durationMs)}
-                          </td>
-                          <td className="px-4 py-2 text-right font-mono text-xs text-neutral-500">
-                            {req.requestSize}B → {req.responseSize}B
+                          <td className="px-4 py-2 text-right font-mono text-xs">
+                            <span className="text-green-400">{formatTokens(req.outputTokens)}</span>
                           </td>
                         </tr>
                         {isExpanded && (
                           <tr className="bg-neutral-900/30">
-                            <td colSpan={6} className="px-4 py-3">
+                            <td colSpan={5} className="px-4 py-3">
                               <div className="text-xs space-y-2 pl-4 border-l-2 border-neutral-700">
-                                <div className="flex items-start gap-2">
-                                  <span className="text-neutral-500 w-16">Endpoint:</span>
-                                  <code className="text-neutral-300 font-mono">{req.method} {req.endpoint}</code>
-                                </div>
-                                {req.inputTokens !== undefined && req.outputTokens !== undefined && (
+                                {req.source && (
                                   <div className="flex items-start gap-2">
-                                    <span className="text-neutral-500 w-16">Tokens:</span>
+                                    <span className="text-neutral-500 w-24">Source:</span>
+                                    <span className="text-neutral-300 font-mono">{req.source}</span>
+                                  </div>
+                                )}
+                                {req.authIndex && (
+                                  <div className="flex items-start gap-2">
+                                    <span className="text-neutral-500 w-24">Auth Index:</span>
+                                    <span className="text-neutral-300 font-mono">{req.authIndex}</span>
+                                  </div>
+                                )}
+                                {(req.inputTokens !== undefined || req.outputTokens !== undefined) && (
+                                  <div className="flex items-start gap-2">
+                                    <span className="text-neutral-500 w-24">Tokens:</span>
                                     <span className="text-neutral-300">
-                                      {req.inputTokens} input → {req.outputTokens} output
+                                      <span className="text-blue-400">{req.inputTokens || 0}</span>
+                                      <span className="text-neutral-600"> in → </span>
+                                      <span className="text-green-400">{req.outputTokens || 0}</span>
+                                      <span className="text-neutral-600"> out</span>
+                                      {req.reasoningTokens ? (
+                                        <span className="text-purple-400 ml-2">({req.reasoningTokens} reasoning)</span>
+                                      ) : null}
+                                      {req.cachedTokens ? (
+                                        <span className="text-yellow-400 ml-2">({req.cachedTokens} cached)</span>
+                                      ) : null}
                                     </span>
                                   </div>
                                 )}

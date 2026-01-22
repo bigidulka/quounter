@@ -1,6 +1,47 @@
 # Quounter
 
+[![GitHub](https://img.shields.io/badge/GitHub-bigidulka%2Fquounter-blue?logo=github)](https://github.com/bigidulka/quounter)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 Cross-platform desktop app for managing AI coding assistant accounts and proxying requests.
+
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-08.png" alt="Dashboard" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-09.png" alt="Accounts" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-10.png" alt="Quota Overview" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-10_1.png" alt="Models" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-10_2.png" alt="Virtual Models" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-11.png" alt="Agents" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-12.png" alt="API Keys" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-12_1.png" alt="Logs" width="700"/>
+</p>
+
+<p align="center">
+  <img src="screenshots/2026-01-22_21-12_2.png" alt="Settings" width="700"/>
+</p>
 
 ## Prerequisites
 
@@ -9,6 +50,8 @@ Cross-platform desktop app for managing AI coding assistant accounts and proxyin
 - **Node.js** (v18 or higher) - [Download](https://nodejs.org/)
 - **Rust** (latest stable) - [Install via rustup](https://rustup.rs/)
 - **npm** (comes with Node.js)
+
+> **Note:** Tauri CLI is installed automatically as a dev dependency via `npm install`.
 
 ### System Dependencies
 
@@ -43,8 +86,8 @@ xcode-select --install
 ## Quick Start
 
 ```bash
-# Clone the repository (if not already done)
-git clone <repository-url>
+# Clone the repository
+git clone https://github.com/bigidulka/quounter.git
 cd quounter
 
 # Install dependencies
@@ -74,10 +117,10 @@ npm run tauri:build
 
 | Provider       | Status | Notes                 |
 | -------------- | ------ | --------------------- |
-| Gemini         | ⬜     | OAuth flow            |
+| Gemini         | ✅     | OAuth flow            |
 | Claude         | ⬜     | OAuth flow            |
 | Codex (OpenAI) | ✅     | OAuth flow            |
-| Copilot        | ⬜     | Device code flow      |
+| Copilot        | ✅     | Device code flow      |
 | Antigravity    | ✅     | OAuth flow            |
 | Qwen           | ⬜     | OAuth flow            |
 | iFlow          | ⬜     | OAuth flow            |
@@ -89,8 +132,8 @@ npm run tauri:build
 | ----------------- | ------ | ----------------- |
 | Gemini quota      | ⬜     | Models normalized |
 | Claude quota      | ⬜     | Models normalized |
-| Codex quota       | ⬜     | Models normalized |
-| Copilot quota     | ⬜     | Models normalized |
+| Codex quota       | ✅     | Models normalized |
+| Copilot quota     | ✅     | Models normalized |
 | Antigravity quota | ✅     | Models normalized |
 
 ### Virtual Models
@@ -103,21 +146,8 @@ npm run tauri:build
 | Delete virtual model   | ⬜     |       |
 | Test virtual model     | ⬜     |       |
 
-### CLIProxyAPI Integration
-
-| Feature                    | Status | Notes                  |
-| -------------------------- | ------ | ---------------------- |
-| Binary auto-download       | ⬜     | Linux/macOS/Windows    |
-| Binary extraction          | ⬜     | Pure Rust (no tar/zip) |
-| Config generation          | ⬜     |                        |
-| Proxy start/stop           | ⬜     |                        |
-| Proxy status monitoring    | ⬜     |                        |
-| Multi-account support      | ⬜     |                        |
-| Round-robin strategy       | ⬜     |                        |
-| Priority-based strategy    | ⬜     |                        |
-| Fallback on quota exceeded | ⬜     |                        |
-| Request logging            | ⬜     |                        |
-
 ## License
 
 MIT
+
+---

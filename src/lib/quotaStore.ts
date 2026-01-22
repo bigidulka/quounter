@@ -190,6 +190,86 @@ export function getQuotaBgClass(percentage: number): string {
   return "bg-gradient-to-r from-red-600 to-red-400";
 }
 
+export function aggregateQuotasForProvider(providerQuotas: QuotaInfo[]): QuotaInfo | null {
+  if (providerQuotas.length === 0) return null;
+
+  const provider = providerQuotas[0].provider;
+  
+  const modelMap = new Map<
+    string,
+    {
+      used: number;
+      limit: number;
+      percentageSum: number;
+      percentageCount: number;
+      resetAtEarliest: string | null;
+      resetAtLatest: string | null;
+    }
+  >();
+
+  for (const quota of providerQuotas) {
+    for (const model of quota.models) {
+      const entry = modelMap.get(model.name) ?? {
+        used: 0,
+        limit: 0,
+        percentageSum: 0,
+        percentageCount: 0,
+        resetAtEarliest: null,
+        resetAtLatest: null,
+      };
+
+      entry.used += model.used || 0;
+      entry.limit += model.limit || 0;
+      if (model.percentage >= 0) {
+        entry.percentageSum += model.percentage;
+        entry.percentageCount += 1;
+      }
+
+      if (model.reset_at) {
+        const resetTime = new Date(model.reset_at).getTime();
+        
+        if (!entry.resetAtEarliest) {
+          entry.resetAtEarliest = model.reset_at;
+        } else if (resetTime < new Date(entry.resetAtEarliest).getTime()) {
+          entry.resetAtEarliest = model.reset_at;
+        }
+        
+        if (!entry.resetAtLatest) {
+          entry.resetAtLatest = model.reset_at;
+        } else if (resetTime > new Date(entry.resetAtLatest).getTime()) {
+          entry.resetAtLatest = model.reset_at;
+        }
+      }
+
+      modelMap.set(model.name, entry);
+    }
+  }
+
+  const models = Array.from(modelMap.entries()).map(([name, entry]) => {
+    let percentage = -1;
+    if (entry.limit > 0) {
+      percentage = Math.max(0, Math.min(100, (entry.used / entry.limit) * 100));
+    } else if (entry.percentageCount > 0) {
+      percentage = entry.percentageSum / entry.percentageCount;
+    }
+
+    return {
+      name,
+      used: entry.used,
+      limit: entry.limit,
+      percentage,
+      reset_at: entry.resetAtEarliest || undefined,
+      reset_at_full: entry.resetAtLatest || undefined,
+    };
+  });
+
+  return {
+    provider,
+    account: `${providerQuotas.length} accounts`,
+    models,
+  };
+}
+
 function checkAndNotifyLowQuotas(
   quotas: QuotaInfo[],
   alreadyNotified: Set<string>,

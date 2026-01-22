@@ -604,6 +604,9 @@ function AccountQuotaCard({
                   {model.reset_at && (
                     <span className="text-neutral-600">
                       {formatResetTime(model.reset_at)}
+                      {model.reset_at_full && model.reset_at_full !== model.reset_at && (
+                        <span className="text-neutral-700"> → {formatResetTime(model.reset_at_full)}</span>
+                      )}
                     </span>
                   )}
                   <span className={getQuotaColorClass(displayValue)}>
@@ -719,6 +722,8 @@ function ModelQuotaRow({
     : model.used;
   const displayLimitLabel = displayMode === "remaining" ? "remaining" : "used";
 
+  const hasFullReset = model.reset_at_full && model.reset_at_full !== model.reset_at;
+
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
@@ -728,6 +733,11 @@ function ModelQuotaRow({
             <span className="flex items-center gap-1 text-xs text-neutral-500">
               <Clock size={10} />
               {formatResetTime(model.reset_at)}
+              {hasFullReset && (
+                <span className="text-neutral-600">
+                  → {formatResetTime(model.reset_at_full!)}
+                </span>
+              )}
             </span>
           )}
         </div>
@@ -807,7 +817,8 @@ function aggregateQuotasByProvider(quotas: QuotaInfo[]): QuotaInfo[] {
         limit: number;
         percentageSum: number;
         percentageCount: number;
-        resetAt: string | null;
+        resetAtEarliest: string | null;
+        resetAtLatest: string | null;
       }
     >();
 
@@ -818,7 +829,8 @@ function aggregateQuotasByProvider(quotas: QuotaInfo[]): QuotaInfo[] {
           limit: 0,
           percentageSum: 0,
           percentageCount: 0,
-          resetAt: null,
+          resetAtEarliest: null,
+          resetAtLatest: null,
         };
 
         entry.used += model.used || 0;
@@ -829,10 +841,18 @@ function aggregateQuotasByProvider(quotas: QuotaInfo[]): QuotaInfo[] {
         }
 
         if (model.reset_at) {
-          if (!entry.resetAt) {
-            entry.resetAt = model.reset_at;
-          } else if (new Date(model.reset_at).getTime() < new Date(entry.resetAt).getTime()) {
-            entry.resetAt = model.reset_at;
+          const resetTime = new Date(model.reset_at).getTime();
+          
+          if (!entry.resetAtEarliest) {
+            entry.resetAtEarliest = model.reset_at;
+          } else if (resetTime < new Date(entry.resetAtEarliest).getTime()) {
+            entry.resetAtEarliest = model.reset_at;
+          }
+          
+          if (!entry.resetAtLatest) {
+            entry.resetAtLatest = model.reset_at;
+          } else if (resetTime > new Date(entry.resetAtLatest).getTime()) {
+            entry.resetAtLatest = model.reset_at;
           }
         }
 
@@ -853,7 +873,8 @@ function aggregateQuotasByProvider(quotas: QuotaInfo[]): QuotaInfo[] {
         used: entry.used,
         limit: entry.limit,
         percentage,
-        reset_at: entry.resetAt || undefined,
+        reset_at: entry.resetAtEarliest || undefined,
+        reset_at_full: entry.resetAtLatest || undefined,
       };
     });
 
