@@ -5,12 +5,14 @@
 
 export const PROVIDER_IDS = {
   GEMINI_CLI: "gemini-cli",
+  GEMINI: "gemini",
   CLAUDE: "claude",
   CODEX: "codex",
   QWEN: "qwen",
   IFLOW: "iflow",
   ANTIGRAVITY: "antigravity",
   COPILOT: "github-copilot",
+  COPILOT_SHORT: "copilot",
   KIRO: "kiro",
   ANTHROPIC: "anthropic",
   OPENAI: "openai",
@@ -19,6 +21,13 @@ export const PROVIDER_IDS = {
 } as const;
 
 export type ProviderId = typeof PROVIDER_IDS[keyof typeof PROVIDER_IDS];
+
+export const PROVIDER_ALIASES: Record<string, string> = {
+  "copilot": PROVIDER_IDS.COPILOT,
+  "gemini": PROVIDER_IDS.GEMINI_CLI,
+  "github-copilot": PROVIDER_IDS.COPILOT,
+  "gemini-cli": PROVIDER_IDS.GEMINI_CLI,
+};
 
 export const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   [PROVIDER_IDS.GEMINI_CLI]: "Gemini CLI",
@@ -139,6 +148,16 @@ export function getProviderDisplayName(providerId: string): string {
 
 export function getProviderColor(providerId: string): string {
   return PROVIDER_COLORS[providerId.toLowerCase()] || "#6b7280";
+}
+
+export function normalizeProviderId(providerId: string): string {
+  return PROVIDER_ALIASES[providerId] || providerId;
+}
+
+export function isProviderMatch(provider1: string, provider2: string): boolean {
+  const normalized1 = normalizeProviderId(provider1);
+  const normalized2 = normalizeProviderId(provider2);
+  return normalized1 === normalized2 || provider1 === provider2;
 }
 
 export function getQuotaDisplayName(modelName: string, provider: string): string {
