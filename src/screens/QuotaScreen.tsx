@@ -34,7 +34,7 @@ import {
   getQuotaBgClass,
 } from "../lib/quotaStore";
 import { useModelsStore } from "../lib/modelsStore";
-import { getQuotaDisplayName } from "../lib/quotaUtils";
+import { getQuotaDisplayName } from "../lib/providers";
 
 function SkeletonPulse({ className }: { className?: string }) {
   return (

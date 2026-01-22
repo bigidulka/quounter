@@ -1,4 +1,5 @@
 import { clsx } from "clsx";
+import { PROVIDER_IDS, PROVIDER_COLORS, PROVIDER_DISPLAY_NAMES } from "../lib/providers";
 
 import claudeIcon from "../assets/providers/claude.png";
 import geminiIcon from "../assets/providers/gemini.png";
@@ -14,45 +15,59 @@ import traeIcon from "../assets/providers/trae.png";
 import glmIcon from "../assets/providers/glm.png";
 import warpIcon from "../assets/providers/warp.png";
 
-const PROVIDER_CONFIG: Record<string, { icon: string; displayName: string; color: string }> = {
-  gemini: { icon: geminiIcon, displayName: "Gemini", color: "#4285F4" },
-  "gemini-cli": { icon: geminiIcon, displayName: "Gemini CLI", color: "#4285F4" },
-  claude: { icon: claudeIcon, displayName: "Claude", color: "#D97706" },
-  "claude-code": { icon: claudeIcon, displayName: "Claude Code", color: "#D97706" },
-  codex: { icon: openaiIcon, displayName: "Codex", color: "#10A37F" },
-  openai: { icon: openaiIcon, displayName: "OpenAI", color: "#10A37F" },
-  qwen: { icon: qwenIcon, displayName: "Qwen", color: "#7C3AED" },
-  iflow: { icon: iflowIcon, displayName: "iFlow", color: "#06B6D4" },
-  antigravity: { icon: antigravityIcon, displayName: "Antigravity", color: "#EC4899" },
-  vertex: { icon: vertexIcon, displayName: "Vertex AI", color: "#EA4335" },
-  kiro: { icon: kiroIcon, displayName: "Kiro", color: "#9046FF" },
-  copilot: { icon: copilotIcon, displayName: "GitHub Copilot", color: "#238636" },
-  "github-copilot": { icon: copilotIcon, displayName: "GitHub Copilot", color: "#238636" },
-  cursor: { icon: cursorIcon, displayName: "Cursor", color: "#00D4AA" },
-  trae: { icon: traeIcon, displayName: "Trae", color: "#00B4D8" },
-  glm: { icon: glmIcon, displayName: "GLM", color: "#3B82F6" },
-  warp: { icon: warpIcon, displayName: "Warp", color: "#01E5FF" },
+const PROVIDER_ICONS: Record<string, string> = {
+  [PROVIDER_IDS.GEMINI_CLI]: geminiIcon,
+  "gemini": geminiIcon,
+  [PROVIDER_IDS.CLAUDE]: claudeIcon,
+  "claude-code": claudeIcon,
+  [PROVIDER_IDS.CODEX]: openaiIcon,
+  [PROVIDER_IDS.OPENAI]: openaiIcon,
+  [PROVIDER_IDS.QWEN]: qwenIcon,
+  [PROVIDER_IDS.IFLOW]: iflowIcon,
+  [PROVIDER_IDS.ANTIGRAVITY]: antigravityIcon,
+  [PROVIDER_IDS.VERTEX]: vertexIcon,
+  [PROVIDER_IDS.KIRO]: kiroIcon,
+  [PROVIDER_IDS.COPILOT]: copilotIcon,
+  "copilot": copilotIcon,
+  "cursor": cursorIcon,
+  "trae": traeIcon,
+  "glm": glmIcon,
+  [PROVIDER_IDS.WARP]: warpIcon,
 };
+
+const PROVIDERS_NEEDING_INVERT = [
+  "cursor",
+  "copilot",
+  PROVIDER_IDS.COPILOT,
+];
 
 export function getProviderConfig(provider: string) {
   const normalized = provider.toLowerCase().replace(/[\s_]/g, "-");
-  return PROVIDER_CONFIG[normalized] || PROVIDER_CONFIG[provider] || null;
+  const icon = PROVIDER_ICONS[normalized] || PROVIDER_ICONS[provider];
+  const displayName = PROVIDER_DISPLAY_NAMES[normalized] || PROVIDER_DISPLAY_NAMES[provider];
+  const color = PROVIDER_COLORS[normalized] || PROVIDER_COLORS[provider];
+  
+  if (icon || displayName || color) {
+    return { icon, displayName, color };
+  }
+  return null;
 }
 
 export function getProviderDisplayName(provider: string): string {
-  const config = getProviderConfig(provider);
-  if (config) return config.displayName;
-  return provider.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  const normalized = provider.toLowerCase().replace(/[\s_]/g, "-");
+  return PROVIDER_DISPLAY_NAMES[normalized] || 
+         PROVIDER_DISPLAY_NAMES[provider] ||
+         provider.split("-").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 
 export function getProviderColor(provider: string): string {
-  const config = getProviderConfig(provider);
-  return config?.color || "#666666";
+  const normalized = provider.toLowerCase().replace(/[\s_]/g, "-");
+  return PROVIDER_COLORS[normalized] || PROVIDER_COLORS[provider] || "#666666";
 }
 
 export function getProviderIconUrl(provider: string): string | null {
-  const config = getProviderConfig(provider);
-  return config?.icon || null;
+  const normalized = provider.toLowerCase().replace(/[\s_]/g, "-");
+  return PROVIDER_ICONS[normalized] || PROVIDER_ICONS[provider] || null;
 }
 
 interface ProviderIconProps {
@@ -67,7 +82,7 @@ export function ProviderIcon({ provider, size = 24, className }: ProviderIconPro
   const color = config?.color || "#666666";
   const displayName = config?.displayName || provider;
 
-  const needsInvert = provider === "cursor" || provider === "copilot" || provider === "github-copilot";
+  const needsInvert = PROVIDERS_NEEDING_INVERT.includes(provider);
 
   if (iconUrl) {
     return (
@@ -116,7 +131,7 @@ export function ProviderIconWithFallback({ provider, size = 24, className }: Pro
   const color = config?.color || "#666666";
   const displayName = config?.displayName || provider;
 
-  const needsInvert = provider === "cursor" || provider === "copilot" || provider === "github-copilot";
+  const needsInvert = PROVIDERS_NEEDING_INVERT.includes(provider);
 
   return (
     <div className="relative" style={{ width: size, height: size }}>
