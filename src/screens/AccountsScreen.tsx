@@ -7,35 +7,18 @@ import { Trash2, RefreshCw, Loader2, Plus, X, Copy, Check, RotateCcw } from "luc
 import { deleteAuthFile, authenticate, authenticateKiro, Provider, getAllProviders, AuthFile, AuthProviderType, KiroAuthMethod, startOAuth, getOAuthStatus, submitOAuthCallback, OAuthProviderType } from "../lib/api";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ProviderIcon, getProviderDisplayName, getProviderColor } from "../components/ProviderIcon";
+import { 
+  CLI_AUTH_PROVIDERS, 
+  OAUTH_PROVIDERS, 
+  AUTH_PROVIDER_MAPPING,
+  KIRO_AUTH_METHODS 
+} from "../lib/providers";
 
-const cliAuthProviders = ["gemini-cli", "claude", "codex", "qwen", "iflow", "antigravity", "kiro", "github-copilot"];
+const cliAuthProviders = CLI_AUTH_PROVIDERS;
 
-const PROVIDER_TO_OAUTH: Record<string, OAuthProviderType> = {
-  "gemini-cli": "gemini-cli",
-  "claude": "anthropic",
-  "codex": "codex",
-  "qwen": "qwen",
-  "iflow": "iflow",
-  "antigravity": "antigravity",
-};
+const PROVIDER_TO_OAUTH: Record<string, OAuthProviderType> = OAUTH_PROVIDERS as any;
 
-const PROVIDER_TO_AUTH: Record<string, AuthProviderType> = {
-  "gemini-cli": "gemini",
-  "claude": "claude",
-  "codex": "codex",
-  "qwen": "qwen",
-  "iflow": "iflow",
-  "antigravity": "antigravity",
-  "github-copilot": "copilot",
-  "kiro": "kiro",
-};
-
-const KIRO_AUTH_METHODS: { id: KiroAuthMethod; name: string }[] = [
-  { id: "import", name: "Import from Kiro IDE" },
-  { id: "google", name: "Google Login" },
-  { id: "aws-auth-code", name: "AWS Auth Code" },
-  { id: "aws-login", name: "AWS Login" },
-];
+const PROVIDER_TO_AUTH: Record<string, AuthProviderType> = AUTH_PROVIDER_MAPPING as any;
 
 function AccountCard({ 
   file, 
@@ -475,7 +458,7 @@ export function AccountsScreen() {
     }
   };
 
-  const allAuthProviders = cliAuthProviders;
+  const allAuthProviders = cliAuthProviders as readonly string[];
   const availableAuthProviders = providers.filter((p) => allAuthProviders.includes(p.id));
 
   const isRefreshing = isLoading || accountsStore.isLoadingAuthFiles;
