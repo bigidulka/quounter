@@ -38,11 +38,11 @@ export function AgentsScreen() {
   const notInstalledAgents = agentsStore.agents.filter((s) => !s.installed);
 
   return (
-    <div className="flex-1 p-6 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-6 overflow-hidden">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold">CLI Agents</h1>
-          <p className="text-neutral-500 text-sm mt-1">
+          <p className="text-xs text-neutral-500 mt-1">
             Detect installed CLI tools and configure them to use the proxy
           </p>
         </div>
@@ -59,6 +59,8 @@ export function AgentsScreen() {
           {agentsStore.isLoading ? "Scanning..." : "Scan"}
         </button>
       </div>
+
+      <div className="flex-1 overflow-y-auto">
 
       <div className="flex items-center gap-4 mb-6">
         <div className="flex items-center gap-2 text-sm text-neutral-400">
@@ -248,6 +250,7 @@ export function AgentsScreen() {
           }}
         />
       )}
+      </div>
     </div>
   );
 }

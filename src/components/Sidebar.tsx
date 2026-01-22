@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { clsx } from "clsx";
 import {
   LayoutDashboard,
@@ -16,12 +15,11 @@ import {
   Loader2,
   RotateCw,
   Download,
-  ChevronUp,
-  ChevronDown,
   Package,
   RefreshCw,
   ArrowUp,
   Check,
+  Box,
 } from "lucide-react";
 import { useAppStore, NavigationPage } from "../lib/store";
 
@@ -36,7 +34,8 @@ interface NavItem {
 const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", icon: <LayoutDashboard size={18} /> },
   { id: "quota", label: "Quota", icon: <BarChart3 size={18} /> },
-  { id: "providers", label: "Providers", icon: <Users size={18} /> },
+  { id: "accounts", label: "Accounts", icon: <Users size={18} /> },
+  { id: "models", label: "Models", icon: <Box size={18} />, proxyRequired: true },
   { id: "strategy", label: "Strategy", icon: <Route size={18} />, proxyRequired: true },
   { id: "virtualModels", label: "Virtual Models", icon: <Layers size={18} />, proxyRequired: true, badge: "Beta" },
   { id: "agents", label: "CLI Agents", icon: <Terminal size={18} />, proxyRequired: true },
@@ -64,8 +63,6 @@ export function Sidebar() {
     checkBinaryUpdateAction,
     updateBinaryAction,
   } = useAppStore();
-
-  const [showProxyMenu, setShowProxyMenu] = useState(false);
 
   const isProxyBusy = isLoading || isRestarting || isUpdatingBinary;
 
@@ -106,147 +103,130 @@ export function Sidebar() {
       </nav>
 
       <div className="p-3 border-t border-neutral-800">
-        <div className="bg-neutral-800/50 rounded-lg overflow-hidden">
-          <button
-            onClick={() => setShowProxyMenu(!showProxyMenu)}
-            className="w-full px-3 py-2 flex items-center justify-between hover:bg-neutral-800 transition-colors"
-          >
+        <div className="bg-neutral-800/50 rounded-lg p-3 space-y-3">
+          <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Package size={16} className="text-neutral-400" />
               <span className="text-sm font-medium">CLIProxy</span>
             </div>
-            <div className="flex items-center gap-2">
-              {!binaryInstalled ? (
-                <span className="text-xs text-yellow-400">Not installed</span>
-              ) : (
-                <>
-                  <div
-                    className={clsx(
-                      "w-2 h-2 rounded-full",
-                      proxyStatus.running ? "bg-green-500" : "bg-neutral-500"
-                    )}
-                  />
-                  <span className="text-xs text-neutral-400">
-                    :{proxyStatus.port}
-                  </span>
-                </>
-              )}
-              {showProxyMenu ? (
-                <ChevronUp size={14} className="text-neutral-500" />
-              ) : (
-                <ChevronDown size={14} className="text-neutral-500" />
-              )}
-            </div>
-          </button>
+            {!binaryInstalled ? (
+              <span className="text-xs text-yellow-400">Not installed</span>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <div
+                  className={clsx(
+                    "w-2 h-2 rounded-full",
+                    proxyStatus.running ? "bg-green-500" : "bg-neutral-500"
+                  )}
+                />
+                <span className="text-xs text-neutral-400">
+                  :{proxyStatus.port}
+                </span>
+              </div>
+            )}
+          </div>
 
-          {showProxyMenu && (
-            <div className="px-2 pb-2 space-y-1">
-              {!binaryInstalled ? (
+          {!binaryInstalled ? (
+            <button
+              onClick={downloadBinaryAction}
+              disabled={isDownloading}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm text-white bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors disabled:opacity-50"
+            >
+              {isDownloading ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <Download size={14} />
+              )}
+              {isDownloading ? "Downloading..." : "Install Binary"}
+            </button>
+          ) : (
+            <>
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={downloadBinaryAction}
-                  disabled={isDownloading}
-                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-blue-400 hover:bg-blue-500/10 rounded-lg transition-colors disabled:opacity-50"
+                  onClick={toggleProxyAction}
+                  disabled={isProxyBusy}
+                  className={clsx(
+                    "flex-1 flex items-center justify-center gap-2 px-3 py-2 text-sm font-medium rounded-lg transition-colors disabled:opacity-50",
+                    proxyStatus.running
+                      ? "bg-red-500/20 text-red-400 hover:bg-red-500/30"
+                      : "bg-green-500/20 text-green-400 hover:bg-green-500/30"
+                  )}
                 >
-                  {isDownloading ? (
+                  {isLoading ? (
                     <Loader2 size={14} className="animate-spin" />
+                  ) : proxyStatus.running ? (
+                    <Square size={14} />
                   ) : (
-                    <Download size={14} />
+                    <Play size={14} />
                   )}
-                  {isDownloading ? "Downloading..." : "Install Binary"}
+                  {isLoading ? "..." : proxyStatus.running ? "Stop" : "Start"}
                 </button>
-              ) : (
-                <>
+
+                {proxyStatus.running && (
                   <button
-                    onClick={toggleProxyAction}
+                    onClick={restartProxyAction}
                     disabled={isProxyBusy}
-                    className={clsx(
-                      "w-full flex items-center gap-2 px-3 py-2 text-sm rounded-lg transition-colors disabled:opacity-50",
-                      proxyStatus.running
-                        ? "text-red-400 hover:bg-red-500/10"
-                        : "text-green-400 hover:bg-green-500/10"
-                    )}
+                    className="p-2 text-orange-400 bg-orange-500/20 hover:bg-orange-500/30 rounded-lg transition-colors disabled:opacity-50"
+                    title="Restart proxy"
                   >
-                    {isLoading ? (
+                    {isRestarting ? (
                       <Loader2 size={14} className="animate-spin" />
-                    ) : proxyStatus.running ? (
-                      <Square size={14} />
                     ) : (
-                      <Play size={14} />
+                      <RotateCw size={14} />
                     )}
-                    {isLoading ? "..." : proxyStatus.running ? "Stop" : "Start"}
                   </button>
+                )}
+              </div>
 
-                  {proxyStatus.running && (
-                    <button
-                      onClick={restartProxyAction}
-                      disabled={isProxyBusy}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-orange-400 hover:bg-orange-500/10 rounded-lg transition-colors disabled:opacity-50"
-                    >
-                      {isRestarting ? (
-                        <Loader2 size={14} className="animate-spin" />
-                      ) : (
-                        <RotateCw size={14} />
-                      )}
-                      {isRestarting ? "Restarting..." : "Restart"}
-                    </button>
-                  )}
-
-                  <div className="border-t border-neutral-700 my-1" />
-
-                  {binaryVersion?.updateAvailable ? (
-                    <div className="px-3 py-2">
-                      <div className="flex items-center gap-2 mb-2">
-                        <ArrowUp size={14} className="text-green-400" />
-                        <span className="text-xs font-medium text-green-400">Update Available</span>
-                      </div>
-                      <div className="text-xs space-y-1 mb-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-neutral-500">Current:</span>
-                          <span className="font-mono text-neutral-400">{binaryVersion.currentVersion || "unknown"}</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-neutral-500">Latest:</span>
-                          <span className="font-mono text-green-400">{binaryVersion.latestVersion || "unknown"}</span>
-                        </div>
-                      </div>
-                      <button
-                        onClick={updateBinaryAction}
-                        disabled={isUpdatingBinary}
-                        className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-sm text-white bg-green-600 hover:bg-green-500 rounded-lg transition-colors disabled:opacity-50"
-                      >
-                        {isUpdatingBinary ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <Download size={14} />
-                        )}
-                        {isUpdatingBinary ? "Updating..." : "Update Now"}
-                      </button>
+              <div className="pt-2 border-t border-neutral-700">
+                {binaryVersion?.updateAvailable ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-neutral-500">
+                        {binaryVersion.currentVersion} → <span className="text-green-400">{binaryVersion.latestVersion}</span>
+                      </span>
+                      <span className="flex items-center gap-1 text-green-400">
+                        <ArrowUp size={10} />
+                        Update
+                      </span>
                     </div>
-                  ) : binaryVersion ? (
-                    <div className="px-3 py-2">
-                      <div className="flex items-center gap-2 text-xs text-neutral-500">
-                        <Check size={12} className="text-green-500" />
-                        <span>Up to date</span>
-                        <span className="font-mono ml-auto">{binaryVersion.currentVersion || "unknown"}</span>
-                      </div>
-                    </div>
-                  ) : (
                     <button
-                      onClick={checkBinaryUpdateAction}
-                      disabled={isCheckingUpdate}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-neutral-400 hover:bg-neutral-700/50 rounded-lg transition-colors disabled:opacity-50"
+                      onClick={updateBinaryAction}
+                      disabled={isUpdatingBinary}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs text-white bg-green-600 hover:bg-green-500 rounded-lg transition-colors disabled:opacity-50"
                     >
-                      {isCheckingUpdate ? (
-                        <Loader2 size={14} className="animate-spin" />
+                      {isUpdatingBinary ? (
+                        <Loader2 size={12} className="animate-spin" />
                       ) : (
-                        <RefreshCw size={14} />
+                        <Download size={12} />
                       )}
-                      {isCheckingUpdate ? "Checking..." : "Check for Updates"}
+                      {isUpdatingBinary ? "Updating..." : "Update Now"}
                     </button>
-                  )}
-                </>
-              )}
-            </div>
+                  </div>
+                ) : binaryVersion ? (
+                  <div className="flex items-center justify-between text-xs text-neutral-500">
+                    <div className="flex items-center gap-1">
+                      <Check size={12} className="text-green-500" />
+                      <span>Up to date</span>
+                    </div>
+                    <span className="font-mono">{binaryVersion.currentVersion}</span>
+                  </div>
+                ) : (
+                  <button
+                    onClick={checkBinaryUpdateAction}
+                    disabled={isCheckingUpdate}
+                    className="w-full flex items-center justify-center gap-2 px-3 py-1.5 text-xs text-neutral-400 hover:bg-neutral-700/50 rounded-lg transition-colors disabled:opacity-50"
+                  >
+                    {isCheckingUpdate ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <RefreshCw size={12} />
+                    )}
+                    {isCheckingUpdate ? "Checking..." : "Check for Updates"}
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
       </div>

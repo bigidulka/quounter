@@ -5,7 +5,8 @@ import { useQuotaStore } from "./lib/quotaStore";
 import { useSettingsStore, RefreshCadenceConfig } from "./lib/settingsStore";
 import { Sidebar } from "./components/Sidebar";
 import { DashboardScreen } from "./screens/DashboardScreen";
-import { ProvidersScreen } from "./screens/ProvidersScreen";
+import { AccountsScreen } from "./screens/AccountsScreen";
+import { ModelsScreen } from "./screens/ModelsScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ApiKeysScreen } from "./screens/ApiKeysScreen";
 import { LogsScreen } from "./screens/LogsScreen";
@@ -69,8 +70,10 @@ function App() {
         return <DashboardScreen />;
       case "quota":
         return <QuotaScreen />;
-      case "providers":
-        return <ProvidersScreen />;
+      case "accounts":
+        return <AccountsScreen />;
+      case "models":
+        return <ModelsScreen />;
       case "strategy":
         return <StrategyScreen />;
       case "virtualModels":

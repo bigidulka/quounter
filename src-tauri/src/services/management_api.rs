@@ -291,11 +291,12 @@ pub struct LogsResponse {
 #[serde(rename_all = "kebab-case")]
 pub enum OAuthProvider {
     Codex,
-    Anthropic,  // Claude
+    Anthropic,
     Antigravity,
     GeminiCli,
     Qwen,
     Iflow,
+    Copilot,
 }
 
 impl OAuthProvider {
@@ -307,6 +308,7 @@ impl OAuthProvider {
             Self::GeminiCli => "gemini-cli",
             Self::Qwen => "qwen",
             Self::Iflow => "iflow",
+            Self::Copilot => "github-copilot",
         }
     }
 
@@ -318,6 +320,7 @@ impl OAuthProvider {
             Self::GeminiCli => "Gemini CLI",
             Self::Qwen => "Qwen Code",
             Self::Iflow => "iFlow",
+            Self::Copilot => "GitHub Copilot",
         }
     }
 
@@ -329,8 +332,13 @@ impl OAuthProvider {
             "gemini-cli" | "gemini" => Some(Self::GeminiCli),
             "qwen" => Some(Self::Qwen),
             "iflow" => Some(Self::Iflow),
+            "copilot" | "github-copilot" | "ghcp" => Some(Self::Copilot),
             _ => None,
         }
+    }
+    
+    pub fn is_device_code_flow(&self) -> bool {
+        matches!(self, Self::Copilot | Self::Qwen)
     }
 }
 

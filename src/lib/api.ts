@@ -224,7 +224,8 @@ export type OAuthProviderType =
   | "antigravity"
   | "gemini-cli"
   | "qwen"
-  | "iflow";
+  | "iflow"
+  | "copilot";
 
 export interface OAuthStartResult {
   url: string;
@@ -619,4 +620,21 @@ export async function getManagementKey(): Promise<string> {
 
 export async function updateTrayMenu(): Promise<void> {
   return invoke("update_tray_menu");
+}
+
+// Models API
+export interface CLIProxyModel {
+  id: string;
+  object: string;
+  created: number;
+  owned_by: string;
+}
+
+export interface ModelsListResponse {
+  data: CLIProxyModel[];
+  object: string;
+}
+
+export async function fetchAvailableModels(): Promise<CLIProxyModel[]> {
+  return invoke("fetch_available_models");
 }

@@ -228,8 +228,13 @@ export function LogsScreen() {
 
   return (
     <div className="flex-1 flex flex-col p-6 overflow-hidden">
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-bold">Logs</h1>
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold">Logs</h1>
+          <p className="text-xs text-neutral-500 mt-1">
+            View request history and debug logs
+          </p>
+        </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setAutoRefresh(!autoRefresh)}

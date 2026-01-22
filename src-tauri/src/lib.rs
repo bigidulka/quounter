@@ -1411,6 +1411,7 @@ pub fn run() {
             set_max_retry_interval,
             set_logging_to_file,
             set_request_log,
+            fetch_available_models,
             get_virtual_models,
             set_virtual_models_enabled,
             add_virtual_model,
@@ -1431,4 +1432,47 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[tauri::command]
+async fn fetch_available_models(state: State<'_, AppState>) -> Result<Vec<serde_json::Value>, String> {
+    let proxy_status = state.proxy_manager.status().await;
+    if !proxy_status.running {
+        return Err("Proxy is not running".to_string());
+    }
+
+    let base_url = state.proxy_manager.base_url();
+    let management_key = state.proxy_manager.management_key_async().await;
+    
+    let client = ManagementAPIClient::new_local(
+        format!("{}/v0/management", base_url),
+        management_key.clone(),
+    );
+    
+    let api_keys = client.fetch_api_keys().await.map_err(|e| e.to_string())?;
+    let api_key = api_keys.first().cloned().unwrap_or(management_key);
+    
+    let http_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let response = http_client
+        .get(format!("{}/v1/models", base_url))
+        .header("Authorization", format!("Bearer {}", api_key))
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch models: {}", e))?;
+
+    if !response.status().is_success() {
+        return Err(format!("HTTP {}: Failed to fetch models", response.status()));
+    }
+
+    let data: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+    
+    if let Some(models_array) = data.get("data").and_then(|v| v.as_array()) {
+        Ok(models_array.clone())
+    } else {
+        Err("Invalid response format".to_string())
+    }
 }

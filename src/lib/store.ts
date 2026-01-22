@@ -23,7 +23,8 @@ import { notifyProxyCrash } from "./notifications";
 export type NavigationPage =
   | "dashboard"
   | "quota"
-  | "providers"
+  | "accounts"
+  | "models"
   | "strategy"
   | "virtualModels"
   | "agents"
