@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { PROVIDER_IDS } from "./providers";
 
 export interface ProxyStatus {
   running: boolean;
@@ -450,8 +451,8 @@ const AGENT_INFO: Record<string, CLIAgentInfo> = {
     color: "#D97706",
     configType: "both",
   },
-  "codex": {
-    id: "codex",
+  [PROVIDER_IDS.CODEX]: {
+    id: PROVIDER_IDS.CODEX,
     displayName: "Codex CLI",
     description: "OpenAI's Codex CLI",
     binaryNames: ["codex"],
@@ -460,8 +461,8 @@ const AGENT_INFO: Record<string, CLIAgentInfo> = {
     color: "#10A37F",
     configType: "file",
   },
-  "gemini-cli": {
-    id: "gemini-cli",
+  [PROVIDER_IDS.GEMINI_CLI]: {
+    id: PROVIDER_IDS.GEMINI_CLI,
     displayName: "Gemini CLI",
     description: "Google's Gemini CLI for Gemini models",
     binaryNames: ["gemini"],
