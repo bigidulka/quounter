@@ -318,9 +318,7 @@ impl AntigravityQuotaFetcher {
 
                 let models =
                     Self::fetch_quota_sync(&access_token, project_id.as_deref(), proxy_url)
-                        .unwrap_or_else(|| {
-                            vec![ModelQuota::with_percentage("antigravity-quota", -1.0)]
-                        });
+                        .unwrap_or_else(|| vec![ModelQuota::with_percentage("quota", -1.0)]);
 
                 accounts.push(QuotaInfo {
                     provider: "antigravity".to_string(),
