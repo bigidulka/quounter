@@ -6,6 +6,7 @@ export interface ProviderModel {
   name: string;
   provider: string;
   created?: number;
+  uniqueKey?: string;
 }
 
 export interface ModelSettings {
@@ -46,10 +47,16 @@ export const useModelsStore = create<ModelsState>()(
         const newSettings = { ...currentSettings };
         let maxOrder = Math.max(0, ...Object.values(currentSettings).map(s => s.order));
         
-        models.forEach((model) => {
-          if (!newSettings[model.id]) {
-            newSettings[model.id] = {
-              id: model.id,
+        const modelsWithKeys = models.map(model => ({
+          ...model,
+          uniqueKey: `${model.provider}:${model.id}`,
+        }));
+        
+        modelsWithKeys.forEach((model) => {
+          const key = model.uniqueKey!;
+          if (!newSettings[key]) {
+            newSettings[key] = {
+              id: key,
               enabled: true,
               order: ++maxOrder,
             };
@@ -57,7 +64,7 @@ export const useModelsStore = create<ModelsState>()(
         });
         
         set({ 
-          availableModels: models, 
+          availableModels: modelsWithKeys, 
           lastFetchedAt: Date.now(),
           isLoading: false,
           modelSettings: newSettings,

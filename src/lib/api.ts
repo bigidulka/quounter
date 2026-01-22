@@ -550,6 +550,14 @@ export interface ProxyConfig {
     switch_project?: boolean;
     switch_preview_model?: boolean;
   };
+  routing?: {
+    strategy?: string;
+  };
+  streaming?: {
+    keepalive_seconds?: number;
+    bootstrap_retries?: number;
+  };
+  force_model_prefix?: boolean;
 }
 
 export async function getProxyConfig(): Promise<ProxyConfig | null> {
@@ -586,6 +594,18 @@ export async function setLoggingToFile(enabled: boolean): Promise<void> {
 
 export async function setRequestLog(enabled: boolean): Promise<void> {
   return invoke("set_request_log", { enabled });
+}
+
+export async function setStreamingKeepalive(seconds: number): Promise<void> {
+  return invoke("set_streaming_keepalive", { seconds });
+}
+
+export async function setStreamingBootstrapRetries(retries: number): Promise<void> {
+  return invoke("set_streaming_bootstrap_retries", { retries });
+}
+
+export async function setForceModelPrefix(enabled: boolean): Promise<void> {
+  return invoke("set_force_model_prefix", { enabled });
 }
 
 export interface TestConnectionResult {

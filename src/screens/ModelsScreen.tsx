@@ -5,11 +5,35 @@ import { RefreshCw, Loader2, Box, Eye, EyeOff, GripVertical } from "lucide-react
 import { fetchAvailableModels } from "../lib/api";
 import { ProviderIcon, getProviderDisplayName, getProviderColor } from "../components/ProviderIcon";
 import { clsx } from "clsx";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 export function ModelsScreen() {
   const { proxyStatus } = useAppStore();
   const modelsStore = useModelsStore();
   const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
 
   const loadModels = async () => {
     if (!proxyStatus.running) return;
@@ -42,8 +66,10 @@ export function ModelsScreen() {
     const groups: Record<string, ProviderModel[]> = {};
     
     const sortedModels = [...modelsStore.availableModels].sort((a, b) => {
-      const orderA = modelsStore.modelSettings[a.id]?.order ?? 999;
-      const orderB = modelsStore.modelSettings[b.id]?.order ?? 999;
+      const keyA = a.uniqueKey || `${a.provider}:${a.id}`;
+      const keyB = b.uniqueKey || `${b.provider}:${b.id}`;
+      const orderA = modelsStore.modelSettings[keyA]?.order ?? 999;
+      const orderB = modelsStore.modelSettings[keyB]?.order ?? 999;
       return orderA - orderB;
     });
 
@@ -88,8 +114,29 @@ export function ModelsScreen() {
 
   const totalModels = modelsStore.availableModels.length;
   const totalEnabled = modelsStore.availableModels.filter(
-    m => modelsStore.modelSettings[m.id]?.enabled !== false
+    m => {
+      const key = m.uniqueKey || `${m.provider}:${m.id}`;
+      return modelsStore.modelSettings[key]?.enabled !== false;
+    }
   ).length;
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (!over || active.id === over.id || !selectedProvider) {
+      return;
+    }
+
+    const models = groupedModels[selectedProvider];
+    const oldIndex = models.findIndex(m => (m.uniqueKey || `${m.provider}:${m.id}`) === active.id);
+    const newIndex = models.findIndex(m => (m.uniqueKey || `${m.provider}:${m.id}`) === over.id);
+
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reorderedModels = arrayMove(models, oldIndex, newIndex);
+    const modelKeys = reorderedModels.map(m => m.uniqueKey || `${m.provider}:${m.id}`);
+    modelsStore.reorderModels(modelKeys);
+  };
 
   return (
     <div className="flex-1 flex flex-col p-6 overflow-hidden">
@@ -121,7 +168,10 @@ export function ModelsScreen() {
           {sortedProviders.map((provider) => {
             const isSelected = selectedProvider === provider;
             const models = groupedModels[provider] || [];
-            const enabledCount = models.filter(m => modelsStore.modelSettings[m.id]?.enabled !== false).length;
+            const enabledCount = models.filter(m => {
+              const key = m.uniqueKey || `${m.provider}:${m.id}`;
+              return modelsStore.modelSettings[key]?.enabled !== false;
+            }).length;
 
             return (
               <button
@@ -163,31 +213,119 @@ export function ModelsScreen() {
             </p>
           </div>
         ) : (
-          <div className="space-y-2">
-            {selectedProvider && groupedModels[selectedProvider] ? (
-              groupedModels[selectedProvider].map((model) => (
-                <ModelCard
-                  key={model.id}
-                  model={model}
-                  isEnabled={modelsStore.modelSettings[model.id]?.enabled !== false}
-                  onToggle={() => modelsStore.toggleModelEnabled(model.id)}
-                />
-              ))
-            ) : (
-              sortedProviders.flatMap((provider) =>
-                groupedModels[provider].map((model) => (
-                  <ModelCard
-                    key={model.id}
-                    model={model}
-                    isEnabled={modelsStore.modelSettings[model.id]?.enabled !== false}
-                    onToggle={() => modelsStore.toggleModelEnabled(model.id)}
-                  />
-                ))
-              )
-            )}
-          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <div className="space-y-2">
+              {selectedProvider && groupedModels[selectedProvider] ? (
+                <SortableContext
+                  items={groupedModels[selectedProvider].map(m => m.uniqueKey || `${m.provider}:${m.id}`)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  {groupedModels[selectedProvider].map((model) => {
+                    const key = model.uniqueKey || `${model.provider}:${model.id}`;
+                    return (
+                      <SortableModelCard
+                        key={key}
+                        model={model}
+                        isEnabled={modelsStore.modelSettings[key]?.enabled !== false}
+                        onToggle={() => modelsStore.toggleModelEnabled(key)}
+                      />
+                    );
+                  })}
+                </SortableContext>
+              ) : (
+                sortedProviders.flatMap((provider) =>
+                  groupedModels[provider].map((model) => {
+                    const key = model.uniqueKey || `${model.provider}:${model.id}`;
+                    return (
+                      <ModelCard
+                        key={key}
+                        model={model}
+                        isEnabled={modelsStore.modelSettings[key]?.enabled !== false}
+                        onToggle={() => modelsStore.toggleModelEnabled(key)}
+                      />
+                    );
+                  })
+                )
+              )}
+            </div>
+          </DndContext>
         )}
       </div>
+    </div>
+  );
+}
+
+function SortableModelCard({ 
+  model, 
+  isEnabled, 
+  onToggle 
+}: { 
+  model: ProviderModel; 
+  isEnabled: boolean; 
+  onToggle: () => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: model.uniqueKey || `${model.provider}:${model.id}` });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  const color = getProviderColor(model.provider);
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={clsx(
+        "bg-neutral-900 rounded-xl border px-4 py-3 flex items-center gap-3 hover:bg-neutral-800/50 transition-colors",
+        isEnabled ? "border-neutral-800" : "border-neutral-800 opacity-50"
+      )}
+      {...attributes}
+    >
+      <div
+        {...listeners}
+        className="text-neutral-600 cursor-grab active:cursor-grabbing"
+      >
+        <GripVertical size={16} />
+      </div>
+      
+      <div
+        className="w-10 h-10 rounded-lg flex items-center justify-center"
+        style={{ backgroundColor: `${color}20`, borderLeft: `3px solid ${color}` }}
+      >
+        <ProviderIcon provider={model.provider} size={24} />
+      </div>
+      
+      <div className="flex-1 min-w-0">
+        <p className="font-mono text-sm truncate">{model.id}</p>
+        <p className="text-xs text-neutral-500">{getProviderDisplayName(model.provider)}</p>
+      </div>
+
+      <button
+        onClick={onToggle}
+        className={clsx(
+          "p-2 rounded-lg transition-colors",
+          isEnabled
+            ? "text-green-400 hover:bg-green-500/20"
+            : "text-neutral-500 hover:bg-neutral-700"
+        )}
+        title={isEnabled ? "Disable model" : "Enable model"}
+      >
+        {isEnabled ? <Eye size={16} /> : <EyeOff size={16} />}
+      </button>
     </div>
   );
 }
@@ -209,15 +347,14 @@ function ModelCard({
         "bg-neutral-900 rounded-xl border px-4 py-3 flex items-center gap-3 hover:bg-neutral-800/50 transition-colors",
         isEnabled ? "border-neutral-800" : "border-neutral-800 opacity-50"
       )}
-      style={{ borderLeftColor: color, borderLeftWidth: 3 }}
     >
-      <div className="text-neutral-600 cursor-grab">
-        <GripVertical size={16} />
+      <div className="text-neutral-600">
+        <GripVertical size={16} className="opacity-30" />
       </div>
       
       <div
         className="w-10 h-10 rounded-lg flex items-center justify-center"
-        style={{ backgroundColor: `${color}20` }}
+        style={{ backgroundColor: `${color}20`, borderLeft: `3px solid ${color}` }}
       >
         <ProviderIcon provider={model.provider} size={24} />
       </div>
