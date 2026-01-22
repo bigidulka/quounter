@@ -17,7 +17,7 @@ import warpIcon from "../assets/providers/warp.png";
 
 const PROVIDER_ICONS: Record<string, string> = {
   [PROVIDER_IDS.GEMINI_CLI]: geminiIcon,
-  "gemini": geminiIcon,
+  [PROVIDER_IDS.GEMINI]: geminiIcon,
   [PROVIDER_IDS.CLAUDE]: claudeIcon,
   "claude-code": claudeIcon,
   [PROVIDER_IDS.CODEX]: openaiIcon,
@@ -28,7 +28,7 @@ const PROVIDER_ICONS: Record<string, string> = {
   [PROVIDER_IDS.VERTEX]: vertexIcon,
   [PROVIDER_IDS.KIRO]: kiroIcon,
   [PROVIDER_IDS.COPILOT]: copilotIcon,
-  "copilot": copilotIcon,
+  [PROVIDER_IDS.COPILOT_SHORT]: copilotIcon,
   "cursor": cursorIcon,
   "trae": traeIcon,
   "glm": glmIcon,
@@ -37,7 +37,7 @@ const PROVIDER_ICONS: Record<string, string> = {
 
 const PROVIDERS_NEEDING_INVERT = [
   "cursor",
-  "copilot",
+  PROVIDER_IDS.COPILOT_SHORT,
   PROVIDER_IDS.COPILOT,
 ];
 
