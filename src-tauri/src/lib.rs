@@ -125,8 +125,13 @@ fn build_tray_menu<R: Runtime>(app: &AppHandle<R>, quotas: &[quota_fetchers::Quo
             } else {
                 let mut model_items: Vec<MenuItem<R>> = Vec::new();
                 for model in quota.models.iter().take(5) {
-                    let bar = format_quota_bar(model.percentage);
-                    let model_text = format!("{} {} {:.0}%", model.name, bar, model.percentage);
+                    let remaining_pct = if model.percentage >= 0.0 {
+                        model.percentage
+                    } else {
+                        0.0
+                    };
+                    let bar = format_quota_bar(remaining_pct);
+                    let model_text = format!("{} {} {:.0}%", model.name, bar, remaining_pct);
                     let model_item = MenuItem::with_id(
                         app,
                         &format!("model_{}_{}", quota.account, model.name),
@@ -1428,6 +1433,11 @@ pub fn run() {
             let separator2 = PredefinedMenuItem::separator(app)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let tray_menu = Menu::with_items(app, &[&toggle_proxy_item, &separator, &loading_item, &separator2, &show_item, &quit_item])?;
+            
+            if app.tray_by_id(&TrayIconId::new(TRAY_ID)).is_some() {
+                log::info!("Removing existing tray icon to prevent duplication");
+                let _ = app.remove_tray_by_id(&TrayIconId::new(TRAY_ID));
+            }
             
             let _tray = TrayIconBuilder::with_id(TRAY_ID)
                 .icon(tray_icon)
