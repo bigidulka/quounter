@@ -125,13 +125,12 @@ fn build_tray_menu<R: Runtime>(app: &AppHandle<R>, quotas: &[quota_fetchers::Quo
             } else {
                 let mut model_items: Vec<MenuItem<R>> = Vec::new();
                 for model in quota.models.iter().take(5) {
-                    let remaining_pct = if model.percentage >= 0.0 {
-                        model.percentage
+                    let model_text = if model.percentage >= 0.0 {
+                        let bar = format_quota_bar(model.percentage);
+                        format!("{} {} {:.0}%", model.name, bar, model.percentage)
                     } else {
-                        0.0
+                        format!("{} - No data", model.name)
                     };
-                    let bar = format_quota_bar(remaining_pct);
-                    let model_text = format!("{} {} {:.0}%", model.name, bar, remaining_pct);
                     let model_item = MenuItem::with_id(
                         app,
                         &format!("model_{}_{}", quota.account, model.name),
