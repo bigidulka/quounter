@@ -7,12 +7,18 @@ pub mod claude;
 pub mod codex;
 pub mod copilot;
 pub mod gemini;
+pub mod iflow;
+pub mod kiro;
+pub mod qwen;
 
 pub use antigravity::AntigravityQuotaFetcher;
 pub use claude::ClaudeQuotaFetcher;
 pub use codex::CodexQuotaFetcher;
 pub use copilot::CopilotQuotaFetcher;
 pub use gemini::GeminiQuotaFetcher;
+pub use iflow::IFlowQuotaFetcher;
+pub use kiro::KiroQuotaFetcher;
+pub use qwen::QwenQuotaFetcher;
 
 #[derive(Error, Debug)]
 pub enum QuotaError {
@@ -128,8 +134,20 @@ pub fn get_all_quotas_with_proxy(proxy_url: Option<String>) -> Vec<QuotaInfo> {
             thread::spawn(move || CodexQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
         },
         {
-            let proxy = proxy_url;
+            let proxy = proxy_url.clone();
             thread::spawn(move || CopilotQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
+        },
+        {
+            let proxy = proxy_url.clone();
+            thread::spawn(move || QwenQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
+        },
+        {
+            let proxy = proxy_url.clone();
+            thread::spawn(move || IFlowQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
+        },
+        {
+            let proxy = proxy_url;
+            thread::spawn(move || KiroQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
         },
     ];
 

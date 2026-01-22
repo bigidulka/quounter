@@ -67,10 +67,10 @@ export const CLI_AUTH_PROVIDERS = [
   PROVIDER_IDS.GEMINI_CLI,
   PROVIDER_IDS.CLAUDE,
   PROVIDER_IDS.CODEX,
-  PROVIDER_IDS.QWEN,
-  PROVIDER_IDS.IFLOW,
+  // PROVIDER_IDS.QWEN,        // TODO: Implement Qwen quota fetcher
+  // PROVIDER_IDS.IFLOW,       // TODO: Implement iFlow quota fetcher
   PROVIDER_IDS.ANTIGRAVITY,
-  PROVIDER_IDS.KIRO,
+  // PROVIDER_IDS.KIRO,        // TODO: Implement Kiro quota fetcher
   PROVIDER_IDS.COPILOT,
 ] as const;
 
@@ -78,8 +78,8 @@ export const OAUTH_PROVIDERS = {
   [PROVIDER_IDS.GEMINI_CLI]: "gemini-cli",
   [PROVIDER_IDS.CLAUDE]: "anthropic",
   [PROVIDER_IDS.CODEX]: "codex",
-  [PROVIDER_IDS.QWEN]: "qwen",
-  [PROVIDER_IDS.IFLOW]: "iflow",
+  // [PROVIDER_IDS.QWEN]: "qwen",              // TODO: Implement Qwen quota fetcher
+  // [PROVIDER_IDS.IFLOW]: "iflow",            // TODO: Implement iFlow quota fetcher
   [PROVIDER_IDS.ANTIGRAVITY]: "antigravity",
 } as const;
 
@@ -87,11 +87,11 @@ export const AUTH_PROVIDER_MAPPING = {
   [PROVIDER_IDS.GEMINI_CLI]: "gemini",
   [PROVIDER_IDS.CLAUDE]: "claude",
   [PROVIDER_IDS.CODEX]: "codex",
-  [PROVIDER_IDS.QWEN]: "qwen",
-  [PROVIDER_IDS.IFLOW]: "iflow",
+  // [PROVIDER_IDS.QWEN]: "qwen",              // TODO: Implement Qwen quota fetcher
+  // [PROVIDER_IDS.IFLOW]: "iflow",            // TODO: Implement iFlow quota fetcher
   [PROVIDER_IDS.ANTIGRAVITY]: "antigravity",
   [PROVIDER_IDS.COPILOT]: "copilot",
-  [PROVIDER_IDS.KIRO]: "kiro",
+  // [PROVIDER_IDS.KIRO]: "kiro",              // TODO: Implement Kiro quota fetcher
 } as const;
 
 export const KIRO_AUTH_METHODS = [
