@@ -49,7 +49,7 @@ export const useModelsStore = create<ModelsState>()(
         
         const modelsWithKeys = models.map(model => ({
           ...model,
-          uniqueKey: `${model.provider}:${model.id}`,
+          uniqueKey: model.uniqueKey || `${model.provider}:${model.id}`,
         }));
         
         modelsWithKeys.forEach((model) => {

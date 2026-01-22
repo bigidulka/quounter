@@ -41,14 +41,21 @@ export function ModelsScreen() {
     modelsStore.setLoading(true);
     try {
       const models = await fetchAvailableModels();
-      modelsStore.setAvailableModels(
-        models.map((m: any) => ({
-          id: m.id,
-          name: m.id,
-          provider: m.owned_by,
-          created: m.created,
-        }))
-      );
+      console.log(`[ModelsScreen] Fetched ${models.length} models from API`);
+      
+      const modelsWithKeys = models.map((m: any) => ({
+        id: m.id,
+        name: m.id,
+        provider: m.owned_by,
+        created: m.created,
+        uniqueKey: `${m.owned_by}:${m.id}`,
+      }));
+      
+      console.log('[ModelsScreen] Models with unique keys:', modelsWithKeys.length);
+      const uniqueKeys = new Set(modelsWithKeys.map(m => m.uniqueKey));
+      console.log('[ModelsScreen] Unique keys count:', uniqueKeys.size);
+      
+      modelsStore.setAvailableModels(modelsWithKeys);
     } catch (e) {
       console.error("Failed to fetch models:", e);
     } finally {
@@ -80,6 +87,8 @@ export function ModelsScreen() {
       }
       groups[provider].push(model);
     }
+
+    console.log('[ModelsScreen] Grouped models:', Object.entries(groups).map(([p, m]) => `${p}: ${m.length}`));
 
     return groups;
   }, [modelsStore.availableModels, modelsStore.modelSettings]);
