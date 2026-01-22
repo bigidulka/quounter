@@ -235,20 +235,30 @@ async fn get_proxy_status(state: State<'_, AppState>) -> Result<ProxyStatus, Str
 }
 
 #[tauri::command]
-async fn start_proxy(state: State<'_, AppState>) -> Result<(), String> {
-    state.proxy_manager.start().await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-async fn stop_proxy(state: State<'_, AppState>) -> Result<(), String> {
-    state.proxy_manager.stop().await;
+async fn start_proxy(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.proxy_manager.start().await.map_err(|e| e.to_string())?;
+    let status = state.proxy_manager.status().await;
+    let _ = app.emit("proxy-status-changed", &status);
+    let _ = update_tray_menu_internal(&app).await;
     Ok(())
 }
 
 #[tauri::command]
-async fn toggle_proxy(state: State<'_, AppState>) -> Result<ProxyStatus, String> {
+async fn stop_proxy(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    state.proxy_manager.stop().await;
+    let status = state.proxy_manager.status().await;
+    let _ = app.emit("proxy-status-changed", &status);
+    let _ = update_tray_menu_internal(&app).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn toggle_proxy(app: AppHandle, state: State<'_, AppState>) -> Result<ProxyStatus, String> {
     state.proxy_manager.toggle().await.map_err(|e| e.to_string())?;
-    Ok(state.proxy_manager.status().await)
+    let status = state.proxy_manager.status().await;
+    let _ = app.emit("proxy-status-changed", &status);
+    let _ = update_tray_menu_internal(&app).await;
+    Ok(status)
 }
 
 #[tauri::command]
@@ -262,9 +272,12 @@ async fn download_binary(state: State<'_, AppState>) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn restart_proxy(state: State<'_, AppState>) -> Result<ProxyStatus, String> {
+async fn restart_proxy(app: AppHandle, state: State<'_, AppState>) -> Result<ProxyStatus, String> {
     state.proxy_manager.restart().await.map_err(|e| e.to_string())?;
-    Ok(state.proxy_manager.status().await)
+    let status = state.proxy_manager.status().await;
+    let _ = app.emit("proxy-status-changed", &status);
+    let _ = update_tray_menu_internal(&app).await;
+    Ok(status)
 }
 
 #[derive(serde::Serialize)]
@@ -1414,6 +1427,7 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new())
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -1474,6 +1488,8 @@ pub fn run() {
                                         let _ = pm.start().await;
                                         log::info!("Proxy started via tray menu");
                                     }
+                                    let new_status = pm.status().await;
+                                    let _ = app_handle.emit("proxy-status-changed", &new_status);
                                     let _ = update_tray_menu_internal(&app_handle).await;
                                 }
                             });
@@ -1611,6 +1627,30 @@ pub fn run() {
             get_agent_config_path,
             update_tray_menu,
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let window_clone = window.clone();
+                    tauri::async_runtime::spawn(async move {
+                        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+                        let app = window_clone.app_handle();
+                        let answer = app.dialog()
+                            .message("Do you want to minimize to tray or quit the application?")
+                            .title("Close Quounter")
+                            .kind(MessageDialogKind::Info)
+                            .buttons(MessageDialogButtons::OkCancelCustom("Minimize to Tray".to_string(), "Quit".to_string()))
+                            .blocking_show();
+                        
+                        if answer {
+                            let _ = window_clone.hide();
+                        } else {
+                            std::process::exit(0);
+                        }
+                    });
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
