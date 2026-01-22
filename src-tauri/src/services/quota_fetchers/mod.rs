@@ -115,45 +115,61 @@ pub fn get_all_quotas() -> Vec<QuotaInfo> {
 }
 
 pub fn get_all_quotas_with_proxy(proxy_url: Option<String>) -> Vec<QuotaInfo> {
+    use std::sync::mpsc;
     use std::thread;
 
-    let handles: Vec<_> = vec![
-        {
-            let proxy = proxy_url.clone();
+    let (tx, rx) = mpsc::channel();
+    let mut thread_count = 0;
+
+    macro_rules! spawn_fetcher {
+        ($fetcher:expr, $proxy:expr) => {{
+            let tx = tx.clone();
+            let proxy = $proxy;
             thread::spawn(move || {
-                AntigravityQuotaFetcher::get_accounts_with_proxy(proxy.as_deref())
-            })
-        },
-        {
-            let proxy = proxy_url.clone();
-            thread::spawn(move || ClaudeQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
-        },
-        thread::spawn(move || GeminiQuotaFetcher::get_accounts()),
-        {
-            let proxy = proxy_url.clone();
-            thread::spawn(move || CodexQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
-        },
-        {
-            let proxy = proxy_url.clone();
-            thread::spawn(move || CopilotQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
-        },
-        {
-            let proxy = proxy_url.clone();
-            thread::spawn(move || QwenQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
-        },
-        {
-            let proxy = proxy_url.clone();
-            thread::spawn(move || IFlowQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
-        },
-        {
-            let proxy = proxy_url;
-            thread::spawn(move || KiroQuotaFetcher::get_accounts_with_proxy(proxy.as_deref()))
-        },
-    ];
+                let result = $fetcher(proxy.as_deref());
+                let _ = tx.send(result);
+            });
+            thread_count += 1;
+        }};
+    }
+
+    spawn_fetcher!(
+        AntigravityQuotaFetcher::get_accounts_with_proxy,
+        proxy_url.clone()
+    );
+    spawn_fetcher!(
+        ClaudeQuotaFetcher::get_accounts_with_proxy,
+        proxy_url.clone()
+    );
+    spawn_fetcher!(
+        CodexQuotaFetcher::get_accounts_with_proxy,
+        proxy_url.clone()
+    );
+    spawn_fetcher!(
+        CopilotQuotaFetcher::get_accounts_with_proxy,
+        proxy_url.clone()
+    );
+    spawn_fetcher!(QwenQuotaFetcher::get_accounts_with_proxy, proxy_url.clone());
+    spawn_fetcher!(
+        IFlowQuotaFetcher::get_accounts_with_proxy,
+        proxy_url.clone()
+    );
+    spawn_fetcher!(KiroQuotaFetcher::get_accounts_with_proxy, proxy_url);
+
+    {
+        let tx = tx.clone();
+        thread::spawn(move || {
+            let result = GeminiQuotaFetcher::get_accounts();
+            let _ = tx.send(result);
+        });
+        thread_count += 1;
+    }
+
+    drop(tx);
 
     let mut quotas = Vec::new();
-    for handle in handles {
-        if let Ok(result) = handle.join() {
+    for _ in 0..thread_count {
+        if let Ok(result) = rx.recv() {
             quotas.extend(result);
         }
     }
