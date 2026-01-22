@@ -397,6 +397,10 @@ export async function clearAllRouteStates(): Promise<void> {
   return invoke("clear_all_route_states");
 }
 
+export async function syncVirtualModelsToProxy(): Promise<void> {
+  return invoke("sync_virtual_models_to_proxy");
+}
+
 export async function getAvailableModels(): Promise<AvailableModel[]> {
   return invoke("get_available_models");
 }

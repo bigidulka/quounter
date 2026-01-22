@@ -535,7 +535,7 @@ export function AccountsScreen() {
               >
                 <ProviderIcon provider={provider} size={16} />
                 <span>{getProviderDisplayName(provider)}</span>
-                {count > 1 && (
+                {count > 0 && (
                   <span
                     className={clsx(
                       "text-xs font-semibold px-1.5 py-0.5 rounded-full",
