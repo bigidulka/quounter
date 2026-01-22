@@ -276,12 +276,6 @@ impl ManagementAPIClient {
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct RoutingStrategyResponse {
-    #[serde(alias = "value")]
-    strategy: String,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProxyConfigResponse {
     #[serde(rename = "proxy-url")]
