@@ -1,9 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppStore } from "../lib/store";
-import {
-  useFallbackStore,
-  getProviderColor,
-} from "../lib/fallbackStore";
+import { useFallbackStore } from "../lib/fallbackStore";
+import { getProviderColor } from "../lib/providers";
 import {
   Layers,
   RefreshCw,

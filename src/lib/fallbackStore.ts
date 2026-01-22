@@ -283,18 +283,3 @@ export function getModelTypeDisplayName(type: ModelType): string {
       return "Compatible";
   }
 }
-
-const PROVIDER_COLORS: Record<string, string> = {
-  claude: "#D97706",
-  gemini: "#3B82F6",
-  codex: "#10B981",
-  antigravity: "#8B5CF6",
-  kiro: "#EC4899",
-  iflow: "#06B6D4",
-  qwen: "#F59E0B",
-  copilot: "#6366F1",
-};
-
-export function getProviderColor(provider: string): string {
-  return PROVIDER_COLORS[provider.toLowerCase()] || "#6B7280";
-}

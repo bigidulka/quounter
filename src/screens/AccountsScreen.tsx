@@ -11,7 +11,9 @@ import {
   CLI_AUTH_PROVIDERS, 
   OAUTH_PROVIDERS, 
   AUTH_PROVIDER_MAPPING,
-  KIRO_AUTH_METHODS 
+  KIRO_AUTH_METHODS,
+  PROVIDER_IDS,
+  isProviderMatch
 } from "../lib/providers";
 
 const cliAuthProviders = CLI_AUTH_PROVIDERS;
@@ -157,7 +159,7 @@ export function AccountsScreen() {
   }, [proxyStatus.running, authFiles, accountsStore.localAuthFiles]);
 
   const pollForNewAuthFiles = (provider: string) => {
-    const startCount = authFiles.filter(f => f.provider === provider || (provider === "github-copilot" && (f.provider === "copilot" || f.provider === "github-copilot"))).length;
+    const startCount = authFiles.filter(f => isProviderMatch(f.provider, provider)).length;
     let attempts = 0;
     const maxAttempts = 150;
 
@@ -166,7 +168,7 @@ export function AccountsScreen() {
       await refreshAuthFiles();
       
       const freshAuthFiles = useAppStore.getState().authFiles;
-      const currentCount = freshAuthFiles.filter(f => f.provider === provider || (provider === "github-copilot" && (f.provider === "copilot" || f.provider === "github-copilot"))).length;
+      const currentCount = freshAuthFiles.filter(f => isProviderMatch(f.provider, provider)).length;
       
       if (currentCount > startCount) {
         clearInterval(interval);
@@ -182,9 +184,9 @@ export function AccountsScreen() {
   };
 
   const handleSelectProvider = (providerId: string) => {
-    if (providerId === "kiro") {
+    if (providerId === PROVIDER_IDS.KIRO) {
       setSelectedProviderForAuth(providerId);
-    } else if (providerId === "github-copilot") {
+    } else if (providerId === PROVIDER_IDS.COPILOT) {
       handleStartCopilotAuth();
     } else if (PROVIDER_TO_OAUTH[providerId]) {
       handleOAuthFlow(providerId);
@@ -324,12 +326,12 @@ export function AccountsScreen() {
   };
 
   const handleStartGeminiAuth = () => {
-    handleAuth("gemini-cli");
+    handleAuth(PROVIDER_IDS.GEMINI_CLI);
     setSelectedProviderForAuth(null);
   };
 
   const handleStartKiroAuth = async () => {
-    setOauthInProgress("kiro");
+    setOauthInProgress(PROVIDER_IDS.KIRO);
     setOauthError(null);
     setDeviceCode(null);
     setVerificationUrl(null);
@@ -348,7 +350,7 @@ export function AccountsScreen() {
           if (result.verificationUrl) {
             setVerificationUrl(result.verificationUrl);
           }
-          pollForNewAuthFiles("kiro");
+          pollForNewAuthFiles(PROVIDER_IDS.KIRO);
         }
       } else {
         setOauthError(result.message);
@@ -361,14 +363,14 @@ export function AccountsScreen() {
   };
 
   const handleStartCopilotAuth = async () => {
-    setOauthInProgress("github-copilot");
+    setOauthInProgress(PROVIDER_IDS.COPILOT);
     setOauthError(null);
     setDeviceCode(null);
     setVerificationUrl(null);
     setSelectedProviderForAuth(null);
 
     try {
-      const result = await authenticate("copilot");
+      const result = await authenticate(PROVIDER_IDS.COPILOT_SHORT as AuthProviderType);
       if (result.success) {
         if (result.completed) {
           setOauthInProgress(null);
@@ -380,7 +382,7 @@ export function AccountsScreen() {
           if (result.verificationUrl) {
             setVerificationUrl(result.verificationUrl);
           }
-          pollForNewAuthFiles("github-copilot");
+          pollForNewAuthFiles(PROVIDER_IDS.COPILOT);
         }
       } else {
         setOauthError(result.message);
@@ -752,14 +754,14 @@ export function AccountsScreen() {
                 </div>
               )}
 
-              {selectedProviderForAuth === "gemini-cli" && !oauthInProgress && (
+              {selectedProviderForAuth === PROVIDER_IDS.GEMINI_CLI && !oauthInProgress && (
                 <div className="mb-6 p-4 bg-neutral-800 rounded-xl border border-neutral-700">
                   <div className="flex items-center gap-3 mb-4">
                     <div
                       className="w-12 h-12 rounded-xl flex items-center justify-center"
-                      style={{ backgroundColor: `${getProviderColor("gemini-cli")}20` }}
+                      style={{ backgroundColor: `${getProviderColor(PROVIDER_IDS.GEMINI_CLI)}20` }}
                     >
-                      <ProviderIcon provider="gemini-cli" size={28} />
+                      <ProviderIcon provider={PROVIDER_IDS.GEMINI_CLI} size={28} />
                     </div>
                     <div>
                       <h3 className="font-semibold">Gemini CLI</h3>
@@ -775,14 +777,14 @@ export function AccountsScreen() {
                 </div>
               )}
 
-              {selectedProviderForAuth === "kiro" && !oauthInProgress && (
+              {selectedProviderForAuth === PROVIDER_IDS.KIRO && !oauthInProgress && (
                 <div className="mb-6 p-4 bg-neutral-800 rounded-xl border border-neutral-700">
                   <div className="flex items-center gap-3 mb-4">
                     <div
                       className="w-12 h-12 rounded-xl flex items-center justify-center"
-                      style={{ backgroundColor: `${getProviderColor("kiro")}20` }}
+                      style={{ backgroundColor: `${getProviderColor(PROVIDER_IDS.KIRO)}20` }}
                     >
-                      <ProviderIcon provider="kiro" size={28} />
+                      <ProviderIcon provider={PROVIDER_IDS.KIRO} size={28} />
                     </div>
                     <div>
                       <h3 className="font-semibold">Kiro</h3>
@@ -816,14 +818,14 @@ export function AccountsScreen() {
                 </div>
               )}
 
-              {selectedProviderForAuth === "github-copilot" && !oauthInProgress && (
+              {selectedProviderForAuth === PROVIDER_IDS.COPILOT && !oauthInProgress && (
                 <div className="mb-6 p-4 bg-neutral-800 rounded-xl border border-neutral-700">
                   <div className="flex items-center gap-3 mb-4">
                     <div
                       className="w-12 h-12 rounded-xl flex items-center justify-center"
-                      style={{ backgroundColor: `${getProviderColor("github-copilot")}20` }}
+                      style={{ backgroundColor: `${getProviderColor(PROVIDER_IDS.COPILOT)}20` }}
                     >
-                      <ProviderIcon provider="github-copilot" size={28} />
+                      <ProviderIcon provider={PROVIDER_IDS.COPILOT} size={28} />
                     </div>
                     <div>
                       <h3 className="font-semibold">GitHub Copilot</h3>
