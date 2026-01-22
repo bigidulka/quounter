@@ -97,7 +97,7 @@ pub fn get_cli_proxy_auth_dir() -> PathBuf {
 
 pub fn build_http_client(proxy_url: Option<&str>) -> Option<reqwest::blocking::Client> {
     let mut builder =
-        reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(8));
+        reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(5));
 
     if let Some(url) = proxy_url {
         if !url.is_empty() {
@@ -117,6 +117,7 @@ pub fn get_all_quotas() -> Vec<QuotaInfo> {
 pub fn get_all_quotas_with_proxy(proxy_url: Option<String>) -> Vec<QuotaInfo> {
     use std::sync::mpsc;
     use std::thread;
+    use std::time::Duration;
 
     let (tx, rx) = mpsc::channel();
     let mut thread_count = 0;
@@ -168,9 +169,12 @@ pub fn get_all_quotas_with_proxy(proxy_url: Option<String>) -> Vec<QuotaInfo> {
     drop(tx);
 
     let mut quotas = Vec::new();
+    let timeout = Duration::from_secs(10);
+
     for _ in 0..thread_count {
-        if let Ok(result) = rx.recv() {
-            quotas.extend(result);
+        match rx.recv_timeout(timeout) {
+            Ok(result) => quotas.extend(result),
+            Err(_) => break,
         }
     }
     quotas
