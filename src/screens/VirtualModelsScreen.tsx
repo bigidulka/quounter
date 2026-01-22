@@ -2,9 +2,7 @@ import { useEffect, useState } from "react";
 import { useAppStore } from "../lib/store";
 import {
   useFallbackStore,
-  detectModelType,
   getProviderColor,
-  getModelTypeDisplayName,
 } from "../lib/fallbackStore";
 import {
   Layers,
@@ -22,6 +20,7 @@ import {
   RotateCcw,
   X,
   ArrowRight,
+  CloudUpload,
 } from "lucide-react";
 import { type FallbackEntry, type VirtualModel, type AvailableModel } from "../lib/api";
 import { clsx } from "clsx";
@@ -80,18 +79,26 @@ export function VirtualModelsScreen() {
             Create custom model names with automatic fallback chains
           </p>
         </div>
-        <button
-          onClick={loadConfig}
-          disabled={isLoading}
-          className="flex items-center gap-2 px-3 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-sm transition-colors disabled:opacity-50"
-        >
-          {isLoading ? (
-            <Loader2 size={16} className="animate-spin" />
-          ) : (
-            <RefreshCw size={16} />
+        <div className="flex items-center gap-3">
+          {fallbackStore.isSyncing && (
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-500/20 border border-blue-500/30 rounded-lg text-blue-400 text-sm">
+              <CloudUpload size={14} className="animate-pulse" />
+              <span>Syncing to proxy...</span>
+            </div>
           )}
-          Refresh
-        </button>
+          <button
+            onClick={loadConfig}
+            disabled={isLoading}
+            className="flex items-center gap-2 px-3 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-sm transition-colors disabled:opacity-50"
+          >
+            {isLoading ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <RefreshCw size={16} />
+            )}
+            Refresh
+          </button>
+        </div>
       </div>
 
       {(error || fallbackStore.error) && (
@@ -659,14 +666,12 @@ function AddFallbackEntryModal({
 }: AddFallbackEntryModalProps) {
   const [selectedModelId, setSelectedModelId] = useState("");
 
-  const virtualModelType = detectModelType(virtualModel.name);
   const existingModelIds = new Set(virtualModel.fallbackEntries.map((e) => e.modelId));
 
   const filteredModels = availableModels.filter(
     (model) =>
       model.provider.toLowerCase() !== "fallback" &&
-      !existingModelIds.has(model.modelId) &&
-      detectModelType(model.modelId) === virtualModelType
+      !existingModelIds.has(model.modelId)
   );
 
   const groupedModels = filteredModels.reduce<Record<string, AvailableModel[]>>(
@@ -707,17 +712,14 @@ function AddFallbackEntryModal({
           <p className="text-sm text-neutral-400">
             Add a provider and model to the fallback chain for "{virtualModel.name}"
           </p>
-          <p className="text-xs text-neutral-500 mt-2">
-            Only {getModelTypeDisplayName(virtualModelType)} models are shown for compatibility
-          </p>
         </div>
 
         <div className="mb-6">
           <label className="block text-sm font-medium mb-2">Select Model</label>
           {Object.keys(groupedModels).length === 0 ? (
             <div className="text-center py-6 text-neutral-500 text-sm bg-neutral-800/50 rounded-lg">
-              No compatible models available. Make sure you have accounts connected
-              with {getModelTypeDisplayName(virtualModelType)} models.
+              No models available. Make sure you have accounts connected
+              and the proxy is running.
             </div>
           ) : (
             <select

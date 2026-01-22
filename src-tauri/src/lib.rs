@@ -957,43 +957,58 @@ async fn sync_virtual_models_to_proxy(state: State<'_, AppState>) -> Result<(), 
 
 #[tauri::command]
 async fn get_available_models(state: State<'_, AppState>) -> Result<Vec<AvailableModel>, String> {
-    let Some(client) = state.get_api_client().await else {
+    let proxy_status = state.proxy_manager.status().await;
+    if !proxy_status.running {
         return Ok(vec![]);
-    };
-    
-    match client.fetch_auth_files().await {
-        Ok(auth_files) => {
-            let mut models: Vec<AvailableModel> = vec![];
-            
-            for file in auth_files.iter().filter(|f| f.is_ready()) {
-                if let Some(provider) = file.provider_type() {
-                    let provider_models = get_models_for_provider(provider);
-                    for (model_id, display_name) in provider_models {
-                        let provider_str = serde_json::to_value(&provider)
-                            .ok()
-                            .and_then(|v| v.as_str().map(|s| s.to_string()))
-                            .unwrap_or_else(|| file.provider.clone());
-                        
-                        if !models.iter().any(|m| m.provider == provider_str && m.model_id == model_id) {
-                            models.push(AvailableModel {
-                                provider: provider_str,
-                                model_id: model_id.to_string(),
-                                display_name: display_name.to_string(),
-                            });
-                        }
-                    }
-                }
-            }
-            
-            Ok(models)
-        }
-        Err(_) => Ok(vec![])
     }
-}
 
-fn get_models_for_provider(provider: AIProvider) -> Vec<(&'static str, &'static str)> {
-    let _ = provider;
-    vec![]
+    let base_url = state.proxy_manager.base_url();
+    let management_key = state.proxy_manager.management_key_async().await;
+    
+    let client = ManagementAPIClient::new_local(
+        format!("{}/v0/management", base_url),
+        management_key.clone(),
+    );
+    
+    let api_keys = client.fetch_api_keys().await.unwrap_or_default();
+    let api_key = api_keys.first().cloned().unwrap_or(management_key);
+    
+    let http_client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let response = http_client
+        .get(format!("{}/v1/models", base_url))
+        .header("Authorization", format!("Bearer {}", api_key))
+        .send()
+        .await
+        .map_err(|e| format!("Failed to fetch models: {}", e))?;
+
+    if !response.status().is_success() {
+        return Ok(vec![]);
+    }
+
+    let data: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
+    
+    let mut models: Vec<AvailableModel> = vec![];
+    
+    if let Some(models_array) = data.get("data").and_then(|v| v.as_array()) {
+        for model in models_array {
+            let model_id = model.get("id").and_then(|v| v.as_str()).unwrap_or_default();
+            let provider = model.get("owned_by").and_then(|v| v.as_str()).unwrap_or("unknown");
+            
+            if !model_id.is_empty() {
+                models.push(AvailableModel {
+                    provider: provider.to_string(),
+                    model_id: model_id.to_string(),
+                    display_name: model_id.to_string(),
+                });
+            }
+        }
+    }
+    
+    Ok(models)
 }
 
 #[tauri::command]
@@ -1490,6 +1505,7 @@ pub fn run() {
             move_fallback_entry,
             get_active_route_states,
             clear_all_route_states,
+            sync_virtual_models_to_proxy,
             get_available_models,
             test_proxy_connection,
             test_upstream_proxy,

@@ -95,7 +95,7 @@ impl ClaudeQuotaFetcher {
                         if let Some(util) = five_hour.utilization {
                             let remaining = (100.0 - util).max(0.0).min(100.0);
                             let model = ModelQuota {
-                                name: "session".to_string(),
+                                name: "5hour".to_string(),
                                 used: 0,
                                 limit: 0,
                                 percentage: remaining,
@@ -122,7 +122,7 @@ impl ClaudeQuotaFetcher {
                         if let Some(util) = sonnet.utilization {
                             let remaining = (100.0 - util).max(0.0).min(100.0);
                             models.push(ModelQuota {
-                                name: "tier-1".to_string(),
+                                name: "sonnet".to_string(),
                                 used: 0,
                                 limit: 0,
                                 percentage: remaining,
@@ -135,7 +135,7 @@ impl ClaudeQuotaFetcher {
                         if let Some(util) = opus.utilization {
                             let remaining = (100.0 - util).max(0.0).min(100.0);
                             models.push(ModelQuota {
-                                name: "tier-2".to_string(),
+                                name: "opus".to_string(),
                                 used: 0,
                                 limit: 0,
                                 percentage: remaining,

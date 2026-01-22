@@ -34,6 +34,7 @@ import {
   getQuotaBgClass,
 } from "../lib/quotaStore";
 import { useModelsStore } from "../lib/modelsStore";
+import { getQuotaDisplayName } from "../lib/quotaUtils";
 
 function SkeletonPulse({ className }: { className?: string }) {
   return (
@@ -462,7 +463,10 @@ export function QuotaScreen() {
   );
 }
 
-function formatModelName(name: string): string {
+function formatModelName(name: string, provider?: string): string {
+  if (provider) {
+    return getQuotaDisplayName(name, provider);
+  }
   return name
     .split("-")
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -594,7 +598,7 @@ function AccountQuotaCard({
             return (
               <div key={`${model.name}-${index}`} className="flex items-center justify-between text-xs">
                 <span className="text-neutral-400 truncate">
-                  {formatModelName(model.name)}
+                  {formatModelName(model.name, quota.provider)}
                 </span>
                 <div className="flex items-center gap-2">
                   {model.reset_at && (
@@ -619,6 +623,7 @@ function AccountQuotaCard({
               key={`${model.name}-${index}`}
               model={model}
               displayMode={displayMode}
+              provider={quota.provider}
             />
           ))}
         </div>
@@ -696,9 +701,11 @@ function MiniRingIndicator({ value, color }: { value: number; color: string }) {
 function ModelQuotaRow({
   model,
   displayMode,
+  provider,
 }: {
   model: ModelQuota;
   displayMode: QuotaDisplayMode;
+  provider?: string;
 }) {
   const percentage = model.percentage;
   const isUnavailable = percentage < 0;
@@ -716,7 +723,7 @@ function ModelQuotaRow({
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{formatModelName(model.name)}</span>
+          <span className="text-sm font-medium">{formatModelName(model.name, provider)}</span>
           {model.reset_at && (
             <span className="flex items-center gap-1 text-xs text-neutral-500">
               <Clock size={10} />

@@ -12,6 +12,7 @@ import {
   getActiveRouteStates,
   clearAllRouteStates as apiClearAllRouteStates,
   getAvailableModels,
+  syncVirtualModelsToProxy,
   type VirtualModel,
   type FallbackRouteState,
   type AvailableModel,
@@ -23,6 +24,7 @@ interface FallbackStore {
   activeRouteStates: FallbackRouteState[];
   availableModels: AvailableModel[];
   isLoading: boolean;
+  isSyncing: boolean;
   error: string | null;
 
   loadConfiguration: () => Promise<void>;
@@ -45,6 +47,7 @@ interface FallbackStore {
     toIndex: number
   ) => Promise<void>;
   clearAllRouteStates: () => Promise<void>;
+  syncToProxy: () => Promise<void>;
   clearError: () => void;
 }
 
@@ -54,6 +57,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
   activeRouteStates: [],
   availableModels: [],
   isLoading: false,
+  isSyncing: false,
   error: null,
 
   loadConfiguration: async () => {
@@ -93,6 +97,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
     set({ isEnabled: enabled });
     try {
       await setVirtualModelsEnabled(enabled);
+      await get().syncToProxy();
     } catch (e) {
       set({ isEnabled: previousEnabled, error: String(e) });
     }
@@ -105,6 +110,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
         set((state) => ({
           virtualModels: [...state.virtualModels, model],
         }));
+        await get().syncToProxy();
       }
       return model;
     } catch (e) {
@@ -120,6 +126,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
     }));
     try {
       await apiRemoveVirtualModel(id);
+      await get().syncToProxy();
     } catch (e) {
       set({ virtualModels: previousModels, error: String(e) });
     }
@@ -134,6 +141,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
             m.id === id ? { ...m, name: newName } : m
           ),
         }));
+        await get().syncToProxy();
       }
       return success;
     } catch (e) {
@@ -150,6 +158,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
     }));
     try {
       await apiToggleVirtualModel(id);
+      await get().syncToProxy();
     } catch (e) {
       set((state) => ({
         virtualModels: state.virtualModels.map((m) =>
@@ -168,6 +177,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
     try {
       await apiAddFallbackEntry(modelId, provider, targetModelId);
       await get().loadConfiguration();
+      await get().syncToProxy();
     } catch (e) {
       set({ error: String(e) });
     }
@@ -187,6 +197,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
     }));
     try {
       await apiRemoveFallbackEntry(modelId, entryId);
+      await get().syncToProxy();
     } catch (e) {
       set({ virtualModels: previousModels, error: String(e) });
     }
@@ -222,6 +233,7 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
 
     try {
       await apiMoveFallbackEntry(modelId, fromIndex, toIndex);
+      await get().syncToProxy();
     } catch (e) {
       await get().loadConfiguration();
       set({ error: String(e) });
@@ -235,6 +247,17 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
     } catch (e) {
       set({ error: String(e) });
       await get().loadActiveRoutes();
+    }
+  },
+
+  syncToProxy: async () => {
+    set({ isSyncing: true });
+    try {
+      await syncVirtualModelsToProxy();
+    } catch (e) {
+      console.error("Failed to sync virtual models to proxy:", e);
+    } finally {
+      set({ isSyncing: false });
     }
   },
 
