@@ -43,3 +43,4 @@ flate2 = "1.0"
 zip = "0.6"
 
 tauri-plugin-process = "2"
+tauri-plugin-dialog = "2"
