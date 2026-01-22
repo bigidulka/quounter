@@ -178,10 +178,15 @@ fn format_quota_bar(percentage: f64) -> String {
 #[tauri::command]
 async fn update_tray_menu(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let proxy_status = state.proxy_manager.status().await;
-    let proxy_url = state.proxy_manager.base_url();
+    
+    let proxy_url = if let Some(client) = state.get_api_client().await {
+        client.fetch_config().await.ok().and_then(|c| c.proxy_url)
+    } else {
+        None
+    };
     
     let quotas = tokio::task::spawn_blocking(move || {
-        quota_fetchers::get_all_quotas_with_proxy(Some(proxy_url))
+        quota_fetchers::get_all_quotas_with_proxy(proxy_url)
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -200,10 +205,15 @@ async fn update_tray_menu(app: AppHandle, state: State<'_, AppState>) -> Result<
 async fn update_tray_menu_internal<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     let state = app.try_state::<AppState>().ok_or("No state")?;
     let proxy_status = state.proxy_manager.status().await;
-    let proxy_url = state.proxy_manager.base_url();
+    
+    let proxy_url = if let Some(client) = state.get_api_client().await {
+        client.fetch_config().await.ok().and_then(|c| c.proxy_url)
+    } else {
+        None
+    };
     
     let quotas = tokio::task::spawn_blocking(move || {
-        quota_fetchers::get_all_quotas_with_proxy(Some(proxy_url))
+        quota_fetchers::get_all_quotas_with_proxy(proxy_url)
     })
     .await
     .map_err(|e| e.to_string())?;
