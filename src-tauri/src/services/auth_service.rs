@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::net::TcpListener;
 use thiserror::Error;
 use std::process::{Command, Stdio};
+use std::os::unix::io::{FromRawFd, AsRawFd};
 
 #[derive(Error, Debug)]
 pub enum AuthError {
@@ -566,62 +567,66 @@ fn run_device_flow_auth(
     auth_flag: &str,
     file_prefix: &str,
 ) -> AuthResult {
-    use std::io::BufRead;
-    
     log::info!("[AuthService] Starting device flow auth with flag: {}, prefix: {}", auth_flag, file_prefix);
     
-    let mut child = match Command::new(binary_path)
+    let existing_files = get_existing_auth_files(file_prefix);
+    log::info!("[AuthService] Existing auth files: {:?}", existing_files);
+    
+    let output_file = std::env::temp_dir().join(format!("cliproxy_device_flow_{}.log", std::process::id()));
+    let log_file = match std::fs::File::create(&output_file) {
+        Ok(f) => f,
+        Err(e) => {
+            log::error!("[AuthService] Failed to create log file: {}", e);
+            return AuthResult::failure(format!("Failed to create log file: {}", e));
+        }
+    };
+    
+    let child = match Command::new(binary_path)
         .arg("-config")
         .arg(config_path)
         .arg(auth_flag)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(unsafe { Stdio::from_raw_fd(log_file.as_raw_fd()) })
+        .stderr(Stdio::null())
         .spawn()
     {
-        Ok(c) => c,
+        Ok(c) => {
+            log::info!("[AuthService] Process spawned with PID: {}, logging to: {:?}", c.id(), output_file);
+            c
+        },
         Err(e) => {
-            log::error!("[AuthService] Failed to spawn device flow process: {}", e);
-            return AuthResult::failure(format!("Failed to start auth: {}", e));
+            log::error!("[AuthService] Failed to spawn process: {}", e);
+            return AuthResult::failure(format!("Failed to start process: {}", e));
         }
     };
     
-    let stdout = match child.stdout.take() {
-        Some(s) => s,
-        None => {
-            log::error!("[AuthService] Failed to get stdout");
-            let _ = child.kill();
-            return AuthResult::failure("Failed to get stdout");
-        }
-    };
-    
-    let reader = std::io::BufReader::new(stdout);
-    let mut lines = reader.lines();
-    let mut output = String::new();
-    let mut device_code: Option<String> = None;
-    let mut verification_url: Option<String> = None;
+    std::mem::forget(log_file);
+    std::mem::forget(child);
     
     let start = Instant::now();
     let code_timeout = Duration::from_secs(30);
+    let mut device_code: Option<String> = None;
+    let mut verification_url: Option<String> = None;
+    let mut last_size = 0;
     
     while start.elapsed() < code_timeout {
-        match lines.next() {
-            Some(Ok(line)) => {
-                log::info!("[AuthService] Device flow: {}", line);
-                output.push_str(&line);
-                output.push('\n');
+        if let Ok(content) = std::fs::read_to_string(&output_file) {
+            if content.len() > last_size {
+                let new_content = &content[last_size..];
+                for line in new_content.lines() {
+                    log::info!("[AuthService] Device flow: {}", line);
+                }
+                last_size = content.len();
                 
                 if device_code.is_none() {
-                    device_code = extract_device_code(&output);
+                    device_code = extract_device_code(&content);
                 }
                 if verification_url.is_none() {
-                    verification_url = extract_url(&output);
+                    verification_url = extract_url(&content);
                 }
                 
                 if device_code.is_some() && verification_url.is_some() {
                     log::info!("[AuthService] Got device code: {:?}, URL: {:?}", device_code, verification_url);
-                    log::info!("[AuthService] Process will continue in background, detaching...");
-                    
-                    std::mem::forget(child);
+                    log::info!("[AuthService] Process will continue in background, output in: {:?}", output_file);
                     
                     return AuthResult::success("Enter the code on GitHub")
                         .with_device_flow(
@@ -630,19 +635,12 @@ fn run_device_flow_auth(
                         );
                 }
             }
-            Some(Err(e)) => {
-                log::error!("[AuthService] Read error: {}", e);
-                let _ = child.kill();
-                return AuthResult::failure(format!("Read error: {}", e));
-            }
-            None => {
-                thread::sleep(Duration::from_millis(50));
-            }
         }
+        
+        thread::sleep(Duration::from_millis(100));
     }
     
     log::warn!("[AuthService] Timeout waiting for device code");
-    let _ = child.kill();
     AuthResult::failure("Timeout waiting for device code")
 }
 

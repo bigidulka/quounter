@@ -1065,6 +1065,30 @@ async fn set_request_log(state: State<'_, AppState>, enabled: bool) -> Result<()
     client.set_request_log(enabled).await.map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+async fn set_streaming_keepalive(state: State<'_, AppState>, seconds: i32) -> Result<(), String> {
+    let Some(client) = state.get_api_client().await else {
+        return Err("Proxy not running".to_string());
+    };
+    client.set_streaming_keepalive(seconds).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_streaming_bootstrap_retries(state: State<'_, AppState>, retries: i32) -> Result<(), String> {
+    let Some(client) = state.get_api_client().await else {
+        return Err("Proxy not running".to_string());
+    };
+    client.set_streaming_bootstrap_retries(retries).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn set_force_model_prefix(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    let Some(client) = state.get_api_client().await else {
+        return Err("Proxy not running".to_string());
+    };
+    client.set_force_model_prefix(enabled).await.map_err(|e| e.to_string())
+}
+
 #[derive(serde::Serialize)]
 struct TestConnectionResult {
     success: bool,
@@ -1411,6 +1435,9 @@ pub fn run() {
             set_max_retry_interval,
             set_logging_to_file,
             set_request_log,
+            set_streaming_keepalive,
+            set_streaming_bootstrap_retries,
+            set_force_model_prefix,
             fetch_available_models,
             get_virtual_models,
             set_virtual_models_enabled,
