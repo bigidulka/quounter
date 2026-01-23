@@ -3,7 +3,7 @@
 [![GitHub](https://img.shields.io/badge/GitHub-bigidulka%2Fquounter-blue?logo=github)](https://github.com/bigidulka/quounter)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Cross-platform desktop app for managing AI coding assistant accounts and proxying requests.
+Quounter is a cross-platform desktop application for managing CLIProxyAPI, a local proxy server that powers AI coding agents. It lets you manage multiple AI accounts, monitor usage quotas, and configure CLI tools from a single interface. Inspired by the open-source project Quotio.
 
 ## Screenshots
 
@@ -43,62 +43,45 @@ Cross-platform desktop app for managing AI coding assistant accounts and proxyin
   <img src="screenshots/2026-01-22_21-12_2.png" alt="Settings" width="700"/>
 </p>
 
-## Prerequisites
+## 📦 Installation
 
-### Required Software
+Quounter is distributed as a ready-to-use installer. Manual compilation is **not required**.
 
-- **Node.js** (v18 or higher) - [Download](https://nodejs.org/)
-- **Rust** (latest stable) - [Install via rustup](https://rustup.rs/)
-- **npm** (comes with Node.js)
+### 👉 Download
 
-> **Note:** Tauri CLI is installed automatically as a dev dependency via `npm install`.
+- Go to the **GitHub Releases** page:  
+  https://github.com/bigidulka/quounter/releases
 
-### System Dependencies
+- Download the installer for your operating system:
+  - **Linux**: `.AppImage` / `.deb`
+  - **Windows**: `.exe`
+  - **macOS**: `.dmg`
 
-#### Linux (Ubuntu/Debian)
+### 👉 Install
 
-```bash
-sudo apt update
-sudo apt install libwebkit2gtk-4.1-dev \
-  build-essential \
-  curl \
-  wget \
-  file \
-  libssl-dev \
-  libgtk-3-dev \
-  libayatana-appindicator3-dev \
-  librsvg2-dev \
-  patchelf
-```
+1. Download the latest release for your OS
+2. Run the installer:
+   - **Windows**: double-click the `.exe`
+   - **macOS**: open the `.dmg` and drag Quounter to Applications
+   - **Linux**:
+     - AppImage: make executable and run  
+       `chmod +x Quounter.AppImage && ./Quounter.AppImage`
+     - deb: install via package manager  
+       `sudo dpkg -i quounter.deb`
+3. Launch Quounter and start configuring your AI accounts
 
-#### macOS
+No build steps, no dependencies, no CLI setup required.
 
-```bash
-# Install Xcode Command Line Tools
-xcode-select --install
-```
+## 🤝 Contributing
 
-#### Windows
-
-- Install [Microsoft Visual Studio C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
-- Install [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (usually pre-installed on Windows 10/11)
-
-## Quick Start
-
-```bash
-# Clone the repository
-git clone https://github.com/bigidulka/quounter.git
-cd quounter
-
-# Install dependencies
-npm install
-
-# Run in development mode
-npm run tauri:dev
-
-# Build for production
-npm run tauri:build
-```
+- Fork the repository
+- Create a new feature branch  
+  `git checkout -b feature/your-feature-name`
+- Commit your changes  
+  `git commit -m "Add new feature"`
+- Push the branch to your fork  
+  `git push origin feature/your-feature-name`
+- Open a Pull Request
 
 ## Testing Checklist
 
