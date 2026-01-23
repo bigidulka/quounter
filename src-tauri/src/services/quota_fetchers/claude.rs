@@ -1,4 +1,7 @@
-use super::{build_http_client, get_cli_proxy_auth_dir, ModelQuota, QuotaError, QuotaInfo};
+use super::{
+    build_http_client, get_cli_proxy_auth_dir, is_auth_file_match, ModelQuota, QuotaError,
+    QuotaInfo,
+};
 use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
@@ -35,7 +38,7 @@ impl ClaudeQuotaFetcher {
                 let path = entry.path();
                 if path.is_file() {
                     if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        if name.starts_with("claude-") && name.ends_with(".json") {
+                        if is_auth_file_match(name, "claude-") {
                             files.push(path);
                         }
                     }
@@ -83,87 +86,112 @@ impl ClaudeQuotaFetcher {
     }
 
     pub fn get_accounts_with_proxy(proxy_url: Option<&str>) -> Vec<QuotaInfo> {
+        use std::sync::Arc;
+        use std::thread;
+
         let files = Self::find_auth_files();
-        let mut accounts = Vec::new();
+        let mut valid_accounts: Vec<(String, String)> = Vec::new();
+        let mut seen_emails = std::collections::HashSet::new();
 
         for file in files {
             if let Ok(Some((token, email))) = Self::parse_auth_file(&file) {
-                let mut models = Vec::new();
-
-                if let Some(usage) = Self::fetch_usage_sync(&token, proxy_url) {
-                    if let Some(five_hour) = usage.five_hour {
-                        if let Some(util) = five_hour.utilization {
-                            let remaining = (100.0 - util).max(0.0).min(100.0);
-                            let model = ModelQuota {
-                                name: "5hour".to_string(),
-                                used: 0,
-                                limit: 0,
-                                percentage: remaining,
-                                reset_at: five_hour.resets_at,
-                            };
-                            models.push(model);
-                        }
-                    }
-
-                    if let Some(seven_day) = usage.seven_day {
-                        if let Some(util) = seven_day.utilization {
-                            let remaining = (100.0 - util).max(0.0).min(100.0);
-                            models.push(ModelQuota {
-                                name: "weekly".to_string(),
-                                used: 0,
-                                limit: 0,
-                                percentage: remaining,
-                                reset_at: seven_day.resets_at,
-                            });
-                        }
-                    }
-
-                    if let Some(sonnet) = usage.seven_day_sonnet {
-                        if let Some(util) = sonnet.utilization {
-                            let remaining = (100.0 - util).max(0.0).min(100.0);
-                            models.push(ModelQuota {
-                                name: "sonnet".to_string(),
-                                used: 0,
-                                limit: 0,
-                                percentage: remaining,
-                                reset_at: sonnet.resets_at,
-                            });
-                        }
-                    }
-
-                    if let Some(opus) = usage.seven_day_opus {
-                        if let Some(util) = opus.utilization {
-                            let remaining = (100.0 - util).max(0.0).min(100.0);
-                            models.push(ModelQuota {
-                                name: "opus".to_string(),
-                                used: 0,
-                                limit: 0,
-                                percentage: remaining,
-                                reset_at: opus.resets_at,
-                            });
-                        }
-                    }
+                if seen_emails.contains(&email) {
+                    continue;
                 }
-
-                if models.is_empty() {
-                    models.push(ModelQuota {
-                        name: "quota".to_string(),
-                        used: 0,
-                        limit: 0,
-                        percentage: -1.0,
-                        reset_at: None,
-                    });
-                }
-
-                accounts.push(QuotaInfo {
-                    provider: "claude".to_string(),
-                    account: email,
-                    models,
-                    plan_type: None,
-                });
+                seen_emails.insert(email.clone());
+                valid_accounts.push((token, email));
             }
         }
 
-        accounts
+        let proxy_url = proxy_url.map(|s| Arc::new(s.to_string()));
+
+        let handles: Vec<_> = valid_accounts
+            .into_iter()
+            .map(|(token, email)| {
+                let proxy = proxy_url.clone();
+                thread::spawn(move || {
+                    let proxy_ref = proxy.as_ref().map(|s| s.as_str());
+                    let mut models = Vec::new();
+
+                    if let Some(usage) = Self::fetch_usage_sync(&token, proxy_ref) {
+                        if let Some(five_hour) = usage.five_hour {
+                            if let Some(util) = five_hour.utilization {
+                                let remaining = (100.0 - util).max(0.0).min(100.0);
+                                models.push(ModelQuota {
+                                    name: "5hour".to_string(),
+                                    used: 0,
+                                    limit: 0,
+                                    percentage: remaining,
+                                    reset_at: five_hour.resets_at,
+                                    unlimited: None,
+                                });
+                            }
+                        }
+
+                        if let Some(seven_day) = usage.seven_day {
+                            if let Some(util) = seven_day.utilization {
+                                let remaining = (100.0 - util).max(0.0).min(100.0);
+                                models.push(ModelQuota {
+                                    name: "weekly".to_string(),
+                                    used: 0,
+                                    limit: 0,
+                                    percentage: remaining,
+                                    reset_at: seven_day.resets_at,
+                                    unlimited: None,
+                                });
+                            }
+                        }
+
+                        if let Some(sonnet) = usage.seven_day_sonnet {
+                            if let Some(util) = sonnet.utilization {
+                                let remaining = (100.0 - util).max(0.0).min(100.0);
+                                models.push(ModelQuota {
+                                    name: "sonnet".to_string(),
+                                    used: 0,
+                                    limit: 0,
+                                    percentage: remaining,
+                                    reset_at: sonnet.resets_at,
+                                    unlimited: None,
+                                });
+                            }
+                        }
+
+                        if let Some(opus) = usage.seven_day_opus {
+                            if let Some(util) = opus.utilization {
+                                let remaining = (100.0 - util).max(0.0).min(100.0);
+                                models.push(ModelQuota {
+                                    name: "opus".to_string(),
+                                    used: 0,
+                                    limit: 0,
+                                    percentage: remaining,
+                                    reset_at: opus.resets_at,
+                                    unlimited: None,
+                                });
+                            }
+                        }
+                    }
+
+                    if models.is_empty() {
+                        models.push(ModelQuota {
+                            name: "quota".to_string(),
+                            used: 0,
+                            limit: 0,
+                            percentage: -1.0,
+                            reset_at: None,
+                            unlimited: None,
+                        });
+                    }
+
+                    QuotaInfo {
+                        provider: "claude".to_string(),
+                        account: email,
+                        models,
+                        plan_type: None,
+                    }
+                })
+            })
+            .collect();
+
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
     }
 }

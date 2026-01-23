@@ -98,7 +98,7 @@ impl ManagementAPIClient {
     }
 
     pub async fn delete_auth_file(&self, name: &str) -> Result<(), ApiError> {
-        let endpoint = format!("/auth-files?name={}", name);
+        let endpoint = format!("/auth-files?name={}", urlencoding::encode(name));
         self.make_request(&endpoint, "DELETE", None).await?;
         Ok(())
     }

@@ -166,7 +166,7 @@ export function AgentsScreen() {
                     ) : (
                       <button
                         onClick={() => setSelectedAgent(status)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-medium transition-colors"
+                        className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded text-xs font-medium transition-colors"
                       >
                         <Settings size={12} />
                         Configure
@@ -430,7 +430,7 @@ function AgentConfigModal({ status, proxyPort, apiKey, onClose, onConfigured }: 
               <button
                 onClick={runAutoConfigure}
                 disabled={isConfiguring}
-                className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-xs font-medium transition-colors disabled:opacity-50"
+                className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 rounded text-xs font-medium transition-colors disabled:opacity-50"
               >
                 {isConfiguring ? <Loader2 size={12} className="animate-spin" /> : <Settings size={12} />}
                 Configure

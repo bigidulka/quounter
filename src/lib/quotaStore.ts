@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { fetchDirectQuotas, QuotaInfo, updateTrayMenu } from "./api";
 import { notifyQuotaLow } from "./notifications";
 import { useSettingsStore } from "./settingsStore";
+import { useAuthFileManager } from "./authFileManager";
 
 interface QuotaState {
   quotas: QuotaInfo[];
@@ -46,6 +47,7 @@ export const useQuotaStore = create<QuotaState>((set, get) => ({
             isInitialLoading: false,
           });
           updateTrayMenu().catch(() => {});
+          updateQuotaOutFlags(data).catch(() => {});
         })
         .catch((e) => {
           set({
@@ -74,6 +76,7 @@ export const useQuotaStore = create<QuotaState>((set, get) => ({
         isBackgroundRefreshing: false,
       });
       updateTrayMenu().catch(() => {});
+      await updateQuotaOutFlags(data);
     } catch (e) {
       set({
         error: String(e),
@@ -107,6 +110,7 @@ export const useQuotaStore = create<QuotaState>((set, get) => ({
           isInitialLoading: false,
         });
         updateTrayMenu().catch(() => {});
+        updateQuotaOutFlags(data).catch(() => {});
       } catch (e) {
         set({
           isFetching: false,
@@ -300,5 +304,46 @@ function checkAndNotifyLowQuotas(
 
   if (newNotified.size !== alreadyNotified.size) {
     updateNotified(newNotified);
+  }
+}
+
+async function updateQuotaOutFlags(quotas: QuotaInfo[]): Promise<void> {
+  const authManager = useAuthFileManager.getState();
+  const allFiles = authManager.getAllFiles();
+  
+  for (const quota of quotas) {
+    const matchingFile = allFiles.find(f => {
+      const accountMatch = 
+        f.email === quota.account || 
+        f.account === quota.account ||
+        f.name.includes(quota.account);
+      const providerMatch = 
+        f.provider === quota.provider ||
+        f.provider.replace("-", "").toLowerCase() === quota.provider.replace("-", "").toLowerCase();
+      return accountMatch && providerMatch;
+    });
+    
+    if (!matchingFile) continue;
+    
+    let lowestPercentage = 100;
+    let hasValidQuota = false;
+    for (const model of quota.models) {
+      if (model.percentage >= 0) {
+        hasValidQuota = true;
+        if (model.percentage < lowestPercentage) {
+          lowestPercentage = model.percentage;
+        }
+      }
+    }
+    
+    if (!hasValidQuota) continue;
+    
+    const isQuotaExhausted = lowestPercentage <= 0;
+    
+    if (isQuotaExhausted && !matchingFile.isQuotaOut) {
+      await authManager.setQuotaOut(matchingFile.id, true);
+    } else if (!isQuotaExhausted && matchingFile.isQuotaOut) {
+      await authManager.setQuotaOut(matchingFile.id, false);
+    }
   }
 }

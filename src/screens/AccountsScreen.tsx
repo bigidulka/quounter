@@ -1,10 +1,10 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import { useAppStore } from "../lib/store";
-import { useAccountsStore } from "../lib/accountsStore";
+import { useAuthFileManager, ManagedAuthFile, syncWithProxyState } from "../lib/authFileManager";
 import { useSettingsStore, maskSensitive } from "../lib/settingsStore";
 import { clsx } from "clsx";
-import { Trash2, RefreshCw, Loader2, Plus, X, Copy, Check, RotateCcw } from "lucide-react";
-import { deleteAuthFile, authenticate, authenticateKiro, Provider, getAllProviders, AuthFile, AuthProviderType, KiroAuthMethod, startOAuth, getOAuthStatus, submitOAuthCallback, OAuthProviderType } from "../lib/api";
+import { Trash2, RefreshCw, Loader2, Plus, X, Copy, Check, RotateCcw, ToggleLeft, ToggleRight } from "lucide-react";
+import { authenticate, authenticateKiro, Provider, getAllProviders, AuthProviderType, KiroAuthMethod, startOAuth, getOAuthStatus, submitOAuthCallback, OAuthProviderType } from "../lib/api";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ProviderIcon, getProviderDisplayName, getProviderColor } from "../components/ProviderIcon";
 import { 
@@ -22,20 +22,24 @@ const PROVIDER_TO_OAUTH: Record<string, OAuthProviderType> = OAUTH_PROVIDERS as 
 
 const PROVIDER_TO_AUTH: Record<string, AuthProviderType> = AUTH_PROVIDER_MAPPING as any;
 
-function AccountCard({ 
+function ManagedAccountCard({ 
   file, 
-  provider,
-  onDelete, 
+  onDelete,
+  onToggle,
   onReauthenticate, 
-  hideSensitiveInfo 
+  hideSensitiveInfo,
+  proxyRunning,
+  isToggling
 }: { 
-  file: AuthFile;
-  provider: string;
-  onDelete: (name: string) => void;
+  file: ManagedAuthFile;
+  onDelete: (fileId: string) => void;
+  onToggle: (fileId: string) => void;
   onReauthenticate?: (providerId: string) => void;
   hideSensitiveInfo: boolean;
+  proxyRunning: boolean;
+  isToggling: boolean;
 }) {
-  const color = getProviderColor(provider);
+  const color = getProviderColor(file.provider);
 
   const getDisplayName = (): string => {
     const name = file.email || file.account || file.name;
@@ -44,16 +48,37 @@ function AccountCard({
 
   const needsReauth = (): boolean => {
     return file.status === "error" && Boolean(
-      file.status_message?.toLowerCase().includes("403") ||
-      file.status_message?.toLowerCase().includes("unauthorized") ||
-      file.status_message?.toLowerCase().includes("auth") ||
-      file.status_message?.toLowerCase().includes("expired")
+      file.statusMessage?.toLowerCase().includes("403") ||
+      file.statusMessage?.toLowerCase().includes("unauthorized") ||
+      file.statusMessage?.toLowerCase().includes("auth") ||
+      file.statusMessage?.toLowerCase().includes("expired")
     );
   };
 
+  const statusColor = file.isEnabled
+    ? file.isQuotaOut
+      ? "bg-yellow-500/20 text-yellow-400"
+      : file.status === "active" || file.status === "ready"
+      ? "bg-green-500/20 text-green-400"
+      : file.status === "cooling"
+      ? "bg-orange-500/20 text-orange-400"
+      : file.status === "error"
+      ? "bg-red-500/20 text-red-400"
+      : "bg-neutral-500/20 text-neutral-400"
+    : "bg-neutral-500/20 text-neutral-400";
+
+  const statusText = file.isEnabled 
+    ? file.isQuotaOut 
+      ? "quota out" 
+      : file.status 
+    : "disabled";
+
   return (
     <div
-      className="bg-neutral-900 rounded-xl border border-neutral-800 px-4 py-3 flex items-center justify-between hover:bg-neutral-800/50 transition-colors"
+      className={clsx(
+        "bg-neutral-900 rounded-xl border border-neutral-800 px-4 py-3 flex items-center justify-between hover:bg-neutral-800/50 transition-colors",
+        !file.isEnabled && "opacity-60"
+      )}
       style={{ borderLeftColor: color, borderLeftWidth: 3 }}
     >
       <div className="flex items-center gap-3">
@@ -61,42 +86,26 @@ function AccountCard({
           className="w-10 h-10 rounded-lg flex items-center justify-center"
           style={{ backgroundColor: `${color}20` }}
         >
-          <ProviderIcon provider={provider} size={24} />
+          <ProviderIcon provider={file.provider} size={24} />
         </div>
         <div className="min-w-0">
           <p className="text-sm font-medium truncate">
             {getDisplayName()}
           </p>
           <p className="text-xs text-neutral-500">
-            {getProviderDisplayName(provider)}
-            {file.status_message && ` • ${file.status_message}`}
+            {getProviderDisplayName(file.provider)}
+            {file.statusMessage && ` • ${file.statusMessage}`}
           </p>
         </div>
       </div>
 
       <div className="flex items-center gap-2 flex-shrink-0">
-        <span
-          className={clsx(
-            "px-2 py-1 rounded text-xs",
-            file.status === "ready"
-              ? "bg-green-500/20 text-green-400"
-              : file.status === "cooling"
-              ? "bg-orange-500/20 text-orange-400"
-              : file.status === "error"
-              ? "bg-red-500/20 text-red-400"
-              : "bg-neutral-500/20 text-neutral-400"
-          )}
-        >
-          {file.status}
+        <span className={clsx("px-2 py-1 rounded text-xs", statusColor)}>
+          {statusText}
         </span>
-        {file.disabled && (
-          <span className="px-2 py-1 rounded text-xs bg-neutral-500/20 text-neutral-400">
-            disabled
-          </span>
-        )}
         {needsReauth() && onReauthenticate && (
           <button
-            onClick={() => onReauthenticate(provider)}
+            onClick={() => onReauthenticate(file.provider)}
             className="p-1.5 text-yellow-500 hover:text-yellow-400 hover:bg-yellow-500/10 rounded transition-colors"
             title="Re-authenticate"
           >
@@ -104,8 +113,30 @@ function AccountCard({
           </button>
         )}
         <button
-          onClick={() => onDelete(file.name)}
-          className="p-1.5 text-neutral-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
+          onClick={() => onToggle(file.id)}
+          disabled={isToggling}
+          className={clsx(
+            "p-1.5 rounded transition-colors",
+            isToggling && "opacity-50 cursor-wait",
+            !file.isEnabled
+              ? "text-neutral-500 hover:text-green-400 hover:bg-green-500/10"
+              : "text-green-500 hover:text-orange-400 hover:bg-orange-500/10"
+          )}
+          title={file.isEnabled ? "Disable account" : "Enable account"}
+        >
+          {isToggling ? (
+            <Loader2 size={18} className="animate-spin" />
+          ) : file.isEnabled ? (
+            <ToggleRight size={18} />
+          ) : (
+            <ToggleLeft size={18} />
+          )}
+        </button>
+        <button
+          onClick={() => onDelete(file.id)}
+          disabled={!proxyRunning}
+          className="p-1.5 text-neutral-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          title={proxyRunning ? "Delete account" : "Start proxy to delete"}
         >
           <Trash2 size={14} />
         </button>
@@ -116,7 +147,7 @@ function AccountCard({
 
 export function AccountsScreen() {
   const { proxyStatus, authFiles, refreshAuthFiles, isLoading } = useAppStore();
-  const accountsStore = useAccountsStore();
+  const authFileManager = useAuthFileManager();
   const { hideSensitiveInfo } = useSettingsStore();
   const [providers, setProviders] = useState<Provider[]>([]);
   const [oauthInProgress, setOauthInProgress] = useState<string | null>(null);
@@ -133,42 +164,48 @@ export function AccountsScreen() {
   const [callbackUrl, setCallbackUrl] = useState("");
 
   useEffect(() => {
+    authFileManager.scanFiles();
+    getAllProviders().then(setProviders).catch(console.error);
+  }, []);
+
+  useEffect(() => {
     if (proxyStatus.running) {
       refreshAuthFiles();
-    } else {
-      accountsStore.loadAuthFiles();
     }
-    getAllProviders().then(setProviders).catch(console.error);
   }, [proxyStatus.running, refreshAuthFiles]);
 
-  const displayAuthFiles = useMemo(() => {
+  useEffect(() => {
     if (proxyStatus.running && authFiles.length > 0) {
-      return authFiles;
+      syncWithProxyState(authFiles.map(f => ({
+        id: f.id,
+        name: f.name,
+        provider: f.provider,
+        status: f.status,
+        status_message: f.status_message,
+        disabled: f.disabled,
+        email: f.email,
+        account: f.account,
+      })));
     }
-    return accountsStore.localAuthFiles.map((f): AuthFile => ({
-      id: f.id,
-      name: f.name,
-      provider: f.provider,
-      status: f.status,
-      disabled: f.disabled,
-      unavailable: false,
-      email: f.email,
-      account: f.account,
-      path: f.path,
-    }));
-  }, [proxyStatus.running, authFiles, accountsStore.localAuthFiles]);
+  }, [proxyStatus.running, authFiles]);
 
-  const pollForNewAuthFiles = (provider: string) => {
-    const startCount = authFiles.filter(f => isProviderMatch(f.provider, provider)).length;
+  const displayFiles = useMemo(() => {
+    return authFileManager.getAllFiles();
+  }, [authFileManager.files, authFileManager.lastScanTime]);
+
+  const pollForNewAuthFiles = useCallback((provider: string) => {
+    const startCount = displayFiles.filter(f => isProviderMatch(f.provider, provider)).length;
     let attempts = 0;
     const maxAttempts = 150;
 
     const interval = setInterval(async () => {
       attempts++;
-      await refreshAuthFiles();
+      await authFileManager.scanFiles();
+      if (proxyStatus.running) {
+        await refreshAuthFiles();
+      }
       
-      const freshAuthFiles = useAppStore.getState().authFiles;
-      const currentCount = freshAuthFiles.filter(f => isProviderMatch(f.provider, provider)).length;
+      const currentCount = authFileManager.getAllFiles().filter(f => isProviderMatch(f.provider, provider)).length;
       
       if (currentCount > startCount) {
         clearInterval(interval);
@@ -181,7 +218,7 @@ export function AccountsScreen() {
         setOauthInProgress(null);
       }
     }, 2000);
-  };
+  }, [displayFiles, authFileManager, proxyStatus.running, refreshAuthFiles]);
 
   const handleSelectProvider = (providerId: string) => {
     if (providerId === PROVIDER_IDS.KIRO) {
@@ -244,6 +281,7 @@ export function AccountsScreen() {
           setOauthInProgress(null);
           setOauthUrl(null);
           setOauthState(null);
+          await authFileManager.scanFiles();
           await refreshAuthFiles();
         } else if (status.status === "error") {
           clearInterval(interval);
@@ -273,6 +311,7 @@ export function AccountsScreen() {
         setOauthUrl(null);
         setOauthState(null);
         setCallbackUrl("");
+        await authFileManager.scanFiles();
         await refreshAuthFiles();
       } else {
         setOauthError(result.error || "Failed to submit callback");
@@ -300,6 +339,7 @@ export function AccountsScreen() {
       if (result.success) {
         if (result.completed) {
           setOauthInProgress(null);
+          await authFileManager.scanFiles();
           await refreshAuthFiles();
         } else {
           if (result.deviceCode) {
@@ -342,6 +382,7 @@ export function AccountsScreen() {
       if (result.success) {
         if (result.completed) {
           setOauthInProgress(null);
+          await authFileManager.scanFiles();
           await refreshAuthFiles();
         } else {
           if (result.deviceCode) {
@@ -374,6 +415,7 @@ export function AccountsScreen() {
       if (result.success) {
         if (result.completed) {
           setOauthInProgress(null);
+          await authFileManager.scanFiles();
           await refreshAuthFiles();
         } else {
           if (result.deviceCode) {
@@ -418,29 +460,42 @@ export function AccountsScreen() {
     }
   };
 
-  const handleDelete = async (name: string) => {
+  const handleDelete = async (fileId: string) => {
+    const file = authFileManager.getFileById(fileId);
+    if (!file) return;
+    
     if (!proxyStatus.running) {
       alert("Start the proxy to delete accounts");
       return;
     }
-    if (confirm(`Delete account "${name}"?`)) {
-      try {
-        await deleteAuthFile(name);
+    if (confirm(`Delete account "${file.name}"?`)) {
+      const success = await authFileManager.deleteFile(fileId);
+      if (success) {
         await refreshAuthFiles();
-      } catch (e) {
-        console.error("Failed to delete:", e);
       }
     }
   };
 
-  const groupedByProvider = displayAuthFiles.reduce((acc, file) => {
-    const provider = file.provider;
-    if (!acc[provider]) {
-      acc[provider] = [];
+  const handleToggle = async (fileId: string) => {
+    const result = await authFileManager.toggleFile(fileId);
+    if (!result.success && result.error) {
+      console.error("Failed to toggle:", result.error);
     }
-    acc[provider].push(file);
-    return acc;
-  }, {} as Record<string, typeof displayAuthFiles>);
+    if (proxyStatus.running) {
+      await refreshAuthFiles();
+    }
+  };
+
+  const groupedByProvider = useMemo(() => {
+    return displayFiles.reduce((acc, file) => {
+      const provider = file.provider;
+      if (!acc[provider]) {
+        acc[provider] = [];
+      }
+      acc[provider].push(file);
+      return acc;
+    }, {} as Record<string, ManagedAuthFile[]>);
+  }, [displayFiles]);
 
   const sortedProviders = Object.keys(groupedByProvider).sort((a, b) =>
     getProviderDisplayName(a).localeCompare(getProviderDisplayName(b))
@@ -453,17 +508,16 @@ export function AccountsScreen() {
   }, [sortedProviders, selectedProvider]);
 
   const handleRefresh = async () => {
+    await authFileManager.scanFiles();
     if (proxyStatus.running) {
       await refreshAuthFiles();
-    } else {
-      await accountsStore.loadAuthFiles();
     }
   };
 
   const allAuthProviders = cliAuthProviders as readonly string[];
   const availableAuthProviders = providers.filter((p) => allAuthProviders.includes(p.id));
 
-  const isRefreshing = isLoading || accountsStore.isLoadingAuthFiles;
+  const isRefreshing = isLoading || authFileManager.isLoading;
 
   return (
     <div className="flex-1 flex flex-col p-6 overflow-hidden">
@@ -588,25 +642,29 @@ export function AccountsScreen() {
           <div className="space-y-3">
             {selectedProvider && groupedByProvider[selectedProvider] ? (
               groupedByProvider[selectedProvider].map((file) => (
-                <AccountCard
+                <ManagedAccountCard
                   key={file.id}
                   file={file}
-                  provider={selectedProvider}
                   onDelete={handleDelete}
+                  onToggle={handleToggle}
                   onReauthenticate={(providerId: string) => handleAddAccount(providerId)}
                   hideSensitiveInfo={hideSensitiveInfo}
+                  proxyRunning={proxyStatus.running}
+                  isToggling={authFileManager.pendingToggles.has(file.id)}
                 />
               ))
             ) : (
               sortedProviders.map((provider) =>
                 groupedByProvider[provider].map((file) => (
-                  <AccountCard
+                  <ManagedAccountCard
                     key={file.id}
                     file={file}
-                    provider={provider}
                     onDelete={handleDelete}
+                    onToggle={handleToggle}
                     onReauthenticate={(providerId: string) => handleAddAccount(providerId)}
                     hideSensitiveInfo={hideSensitiveInfo}
+                    proxyRunning={proxyStatus.running}
+                    isToggling={authFileManager.pendingToggles.has(file.id)}
                   />
                 ))
               )
@@ -652,7 +710,6 @@ export function AccountsScreen() {
                     </div>
                   </div>
 
-                  {/* Device Code Display */}
                   {deviceCode && (
                     <div className="space-y-2">
                       <p className="text-xs text-neutral-400">Enter this code:</p>
@@ -675,7 +732,6 @@ export function AccountsScreen() {
                     </div>
                   )}
 
-                  {/* Verification URL Display */}
                   {verificationUrl && (
                     <div className="space-y-2">
                       <p className="text-xs text-neutral-400">
@@ -705,7 +761,6 @@ export function AccountsScreen() {
                     </div>
                   )}
 
-                  {/* OAuth URL Display (for callback-based auth) */}
                   {oauthUrl && PROVIDER_TO_OAUTH[oauthInProgress] && (
                     <div className="space-y-3 border-t border-blue-500/30 pt-3">
                       <div className="space-y-2">
@@ -727,7 +782,6 @@ export function AccountsScreen() {
                         </div>
                       </div>
 
-                      {/* Callback URL Input */}
                       <div className="space-y-2">
                         <p className="text-xs text-neutral-400">
                           If automatic detection doesn't work, paste callback URL:

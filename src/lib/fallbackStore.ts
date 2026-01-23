@@ -263,23 +263,3 @@ export const useFallbackStore = create<FallbackStore>((set, get) => ({
 
   clearError: () => set({ error: null }),
 }));
-
-export type ModelType = "claude" | "gpt" | "gemini" | "compatible";
-
-export function detectModelType(modelName: string): ModelType {
-  void modelName;
-  return "compatible";
-}
-
-export function areModelsCompatible(model1: string, model2: string): boolean {
-  return detectModelType(model1) === detectModelType(model2);
-}
-
-export function getModelTypeDisplayName(type: ModelType): string {
-  switch (type) {
-    case "compatible":
-      return "Compatible";
-    default:
-      return "Compatible";
-  }
-}

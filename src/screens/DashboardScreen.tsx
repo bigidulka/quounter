@@ -499,7 +499,7 @@ function RemoteModeDashboard({
             </p>
             <button
               onClick={onReconnect}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg text-sm"
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-sm"
             >
               <RefreshCw size={16} />
               Reconnect
@@ -626,7 +626,7 @@ function LocalAccountsPreview({
         </p>
         <button
           onClick={onGoToProviders}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm rounded-lg"
         >
           <Users size={16} />
           Add Providers
@@ -767,7 +767,7 @@ function GettingStartedStepRow({
       {step.actionLabel && (
         <button
           onClick={onAction}
-          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs rounded-lg transition-colors"
+          className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs rounded-lg transition-colors"
         >
           {step.actionLabel}
         </button>

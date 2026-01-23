@@ -1,9 +1,9 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppStore } from "../lib/store";
 import { useModelsStore, ProviderModel } from "../lib/modelsStore";
-import { RefreshCw, Loader2, Box, Eye, EyeOff, GripVertical } from "lucide-react";
+import { RefreshCw, Loader2, Box, Eye, EyeOff, GripVertical, Search } from "lucide-react";
 import { fetchAvailableModels } from "../lib/api";
-import { ProviderIcon, getProviderDisplayName, getProviderColor } from "../components/ProviderIcon";
+import { getProviderColor } from "../components/ProviderIcon";
 import { clsx } from "clsx";
 import {
   DndContext,
@@ -23,10 +23,13 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+type FilterMode = "all" | "enabled" | "disabled";
+
 export function ModelsScreen() {
   const { proxyStatus } = useAppStore();
   const modelsStore = useModelsStore();
-  const [selectedProvider, setSelectedProvider] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterMode, setFilterMode] = useState<FilterMode>("all");
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -41,8 +44,6 @@ export function ModelsScreen() {
     modelsStore.setLoading(true);
     try {
       const models = await fetchAvailableModels();
-      console.log(`[ModelsScreen] Fetched ${models.length} models from API`);
-      console.log('[ModelsScreen] Raw API response sample:', models.slice(0, 3));
       
       const modelsWithKeys = models.map((m: any) => ({
         id: m.id,
@@ -51,22 +52,6 @@ export function ModelsScreen() {
         created: m.created,
         uniqueKey: `${m.owned_by}:${m.id}`,
       }));
-      
-      console.log('[ModelsScreen] Models with unique keys:', modelsWithKeys.length);
-      console.log('[ModelsScreen] Sample models:', modelsWithKeys.slice(0, 5));
-      
-      const uniqueKeys = new Set(modelsWithKeys.map(m => m.uniqueKey));
-      console.log('[ModelsScreen] Unique keys count:', uniqueKeys.size);
-      
-      if (uniqueKeys.size !== modelsWithKeys.length) {
-        console.warn('[ModelsScreen] DUPLICATE KEYS DETECTED!');
-        const keyCount = new Map<string, number>();
-        modelsWithKeys.forEach(m => {
-          keyCount.set(m.uniqueKey, (keyCount.get(m.uniqueKey) || 0) + 1);
-        });
-        const duplicates = Array.from(keyCount.entries()).filter(([, count]) => count > 1);
-        console.warn('[ModelsScreen] Duplicates:', duplicates);
-      }
       
       modelsStore.setAvailableModels(modelsWithKeys);
     } catch (e) {
@@ -82,43 +67,38 @@ export function ModelsScreen() {
     }
   }, [proxyStatus.running]);
 
-  const groupedModels = useMemo(() => {
-    const groups: Record<string, ProviderModel[]> = {};
-    
-    const sortedModels = [...modelsStore.availableModels].sort((a, b) => {
+  const sortedModels = useMemo(() => {
+    return [...modelsStore.availableModels].sort((a, b) => {
       const keyA = a.uniqueKey || `${a.provider}:${a.id}`;
       const keyB = b.uniqueKey || `${b.provider}:${b.id}`;
       const orderA = modelsStore.modelSettings[keyA]?.order ?? 999;
       const orderB = modelsStore.modelSettings[keyB]?.order ?? 999;
-      return orderA - orderB;
+      if (orderA !== orderB) return orderA - orderB;
+      return a.id.localeCompare(b.id);
     });
-
-    for (const model of sortedModels) {
-      const provider = model.provider.toLowerCase();
-      if (!groups[provider]) {
-        groups[provider] = [];
-      }
-      groups[provider].push(model);
-    }
-
-    console.log('[ModelsScreen] Grouped models:', Object.entries(groups).map(([p, m]) => `${p}: ${m.length}`));
-
-    return groups;
   }, [modelsStore.availableModels, modelsStore.modelSettings]);
 
-  const sortedProviders = useMemo(() => {
-    return Object.keys(groupedModels).sort((a, b) => {
-      const countDiff = groupedModels[b].length - groupedModels[a].length;
-      if (countDiff !== 0) return countDiff;
-      return a.localeCompare(b);
-    });
-  }, [groupedModels]);
-
-  useEffect(() => {
-    if (sortedProviders.length > 0 && !selectedProvider) {
-      setSelectedProvider(sortedProviders[0]);
+  const filteredModels = useMemo(() => {
+    let models = sortedModels;
+    
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      models = models.filter(m => 
+        m.id.toLowerCase().includes(query) || 
+        m.provider.toLowerCase().includes(query)
+      );
     }
-  }, [sortedProviders, selectedProvider]);
+    
+    if (filterMode !== "all") {
+      models = models.filter(m => {
+        const key = m.uniqueKey || `${m.provider}:${m.id}`;
+        const isEnabled = modelsStore.modelSettings[key]?.enabled !== false;
+        return filterMode === "enabled" ? isEnabled : !isEnabled;
+      });
+    }
+    
+    return models;
+  }, [sortedModels, searchQuery, filterMode, modelsStore.modelSettings]);
 
   if (!proxyStatus.running) {
     return (
@@ -145,17 +125,16 @@ export function ModelsScreen() {
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
 
-    if (!over || active.id === over.id || !selectedProvider) {
+    if (!over || active.id === over.id) {
       return;
     }
 
-    const models = groupedModels[selectedProvider];
-    const oldIndex = models.findIndex(m => (m.uniqueKey || `${m.provider}:${m.id}`) === active.id);
-    const newIndex = models.findIndex(m => (m.uniqueKey || `${m.provider}:${m.id}`) === over.id);
+    const oldIndex = filteredModels.findIndex(m => (m.uniqueKey || `${m.provider}:${m.id}`) === active.id);
+    const newIndex = filteredModels.findIndex(m => (m.uniqueKey || `${m.provider}:${m.id}`) === over.id);
 
     if (oldIndex === -1 || newIndex === -1) return;
 
-    const reorderedModels = arrayMove(models, oldIndex, newIndex);
+    const reorderedModels = arrayMove(filteredModels, oldIndex, newIndex);
     const modelKeys = reorderedModels.map(m => m.uniqueKey || `${m.provider}:${m.id}`);
     modelsStore.reorderModels(modelKeys);
   };
@@ -167,8 +146,8 @@ export function ModelsScreen() {
           <h1 className="text-2xl font-bold">Models</h1>
           <p className="text-xs text-neutral-500 mt-1">
             {totalModels > 0 
-              ? `${totalEnabled}/${totalModels} models enabled from ${sortedProviders.length} providers`
-              : "Manage available models from connected providers"}
+              ? `${totalEnabled}/${totalModels} models enabled`
+              : "Drag to reorder models"}
           </p>
         </div>
         <button
@@ -185,40 +164,47 @@ export function ModelsScreen() {
         </button>
       </div>
 
-      {sortedProviders.length > 1 && (
-        <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
-          {sortedProviders.map((provider) => {
-            const isSelected = selectedProvider === provider;
-            const models = groupedModels[provider] || [];
-            const enabledCount = models.filter(m => {
-              const key = m.uniqueKey || `${m.provider}:${m.id}`;
-              return modelsStore.modelSettings[key]?.enabled !== false;
-            }).length;
-
-            return (
-              <button
-                key={provider}
-                onClick={() => setSelectedProvider(provider)}
-                className={clsx(
-                  "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all whitespace-nowrap",
-                  isSelected
-                    ? "bg-neutral-800 border border-neutral-600"
-                    : "bg-neutral-900 border border-neutral-800 hover:border-neutral-700"
-                )}
-              >
-                <ProviderIcon provider={provider} size={16} />
-                <span>{getProviderDisplayName(provider)}</span>
-                <span className={clsx(
-                  "text-xs font-semibold px-1.5 py-0.5 rounded-full",
-                  isSelected ? "bg-neutral-600" : "bg-neutral-800"
-                )}>
-                  {enabledCount}/{models.length}
-                </span>
-              </button>
-            );
-          })}
+      <div className="flex items-center gap-3 mb-4">
+        <div className="flex-1 relative">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+          <input
+            type="text"
+            placeholder="Search models..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-3 py-2 bg-neutral-900 border border-neutral-800 rounded-lg text-sm focus:outline-none focus:border-neutral-600"
+          />
         </div>
-      )}
+        <div className="flex items-center gap-1 bg-neutral-900 border border-neutral-800 rounded-lg p-1">
+          <button
+            onClick={() => setFilterMode("all")}
+            className={clsx(
+              "px-3 py-1 rounded text-xs font-medium transition-colors",
+              filterMode === "all" ? "bg-neutral-700 text-white" : "text-neutral-400 hover:text-white"
+            )}
+          >
+            All
+          </button>
+          <button
+            onClick={() => setFilterMode("enabled")}
+            className={clsx(
+              "px-3 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1",
+              filterMode === "enabled" ? "bg-green-600 text-white" : "text-neutral-400 hover:text-white"
+            )}
+          >
+            <Eye size={12} />
+          </button>
+          <button
+            onClick={() => setFilterMode("disabled")}
+            className={clsx(
+              "px-3 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1",
+              filterMode === "disabled" ? "bg-neutral-600 text-white" : "text-neutral-400 hover:text-white"
+            )}
+          >
+            <EyeOff size={12} />
+          </button>
+        </div>
+      </div>
 
       <div className="flex-1 overflow-y-auto">
         {modelsStore.isLoading ? (
@@ -240,40 +226,24 @@ export function ModelsScreen() {
             collisionDetection={closestCenter}
             onDragEnd={handleDragEnd}
           >
-            <div className="space-y-2">
-              {selectedProvider && groupedModels[selectedProvider] ? (
-                <SortableContext
-                  items={groupedModels[selectedProvider].map(m => m.uniqueKey || `${m.provider}:${m.id}`)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  {groupedModels[selectedProvider].map((model) => {
-                    const key = model.uniqueKey || `${model.provider}:${model.id}`;
-                    return (
-                      <SortableModelCard
-                        key={key}
-                        model={model}
-                        isEnabled={modelsStore.modelSettings[key]?.enabled !== false}
-                        onToggle={() => modelsStore.toggleModelEnabled(key)}
-                      />
-                    );
-                  })}
-                </SortableContext>
-              ) : (
-                sortedProviders.flatMap((provider) =>
-                  groupedModels[provider].map((model) => {
-                    const key = model.uniqueKey || `${model.provider}:${model.id}`;
-                    return (
-                      <ModelCard
-                        key={key}
-                        model={model}
-                        isEnabled={modelsStore.modelSettings[key]?.enabled !== false}
-                        onToggle={() => modelsStore.toggleModelEnabled(key)}
-                      />
-                    );
-                  })
-                )
-              )}
-            </div>
+            <SortableContext
+              items={filteredModels.map(m => m.uniqueKey || `${m.provider}:${m.id}`)}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="space-y-1">
+                {filteredModels.map((model) => {
+                  const key = model.uniqueKey || `${model.provider}:${model.id}`;
+                  return (
+                    <SortableModelCard
+                      key={key}
+                      model={model}
+                      isEnabled={modelsStore.modelSettings[key]?.enabled !== false}
+                      onToggle={() => modelsStore.toggleModelEnabled(key)}
+                    />
+                  );
+                })}
+              </div>
+            </SortableContext>
           </DndContext>
         )}
       </div>
@@ -312,7 +282,7 @@ function SortableModelCard({
       ref={setNodeRef}
       style={style}
       className={clsx(
-        "bg-neutral-900 rounded-xl border px-4 py-3 flex items-center gap-3 hover:bg-neutral-800/50 transition-colors",
+        "bg-neutral-900 rounded-lg border px-3 py-2 flex items-center gap-2 hover:bg-neutral-800/50 transition-colors",
         isEnabled ? "border-neutral-800" : "border-neutral-800 opacity-50"
       )}
       {...attributes}
@@ -321,82 +291,29 @@ function SortableModelCard({
         {...listeners}
         className="text-neutral-600 cursor-grab active:cursor-grabbing"
       >
-        <GripVertical size={16} />
+        <GripVertical size={14} />
       </div>
       
       <div
-        className="w-10 h-10 rounded-lg flex items-center justify-center"
-        style={{ backgroundColor: `${color}20`, borderLeft: `3px solid ${color}` }}
-      >
-        <ProviderIcon provider={model.provider} size={24} />
-      </div>
+        className="w-1 h-6 rounded-full"
+        style={{ backgroundColor: color }}
+      />
       
       <div className="flex-1 min-w-0">
         <p className="font-mono text-sm truncate">{model.id}</p>
-        <p className="text-xs text-neutral-500">{getProviderDisplayName(model.provider)}</p>
       </div>
 
       <button
         onClick={onToggle}
         className={clsx(
-          "p-2 rounded-lg transition-colors",
+          "p-1.5 rounded transition-colors",
           isEnabled
             ? "text-green-400 hover:bg-green-500/20"
             : "text-neutral-500 hover:bg-neutral-700"
         )}
         title={isEnabled ? "Disable model" : "Enable model"}
       >
-        {isEnabled ? <Eye size={16} /> : <EyeOff size={16} />}
-      </button>
-    </div>
-  );
-}
-
-function ModelCard({ 
-  model, 
-  isEnabled, 
-  onToggle 
-}: { 
-  model: ProviderModel; 
-  isEnabled: boolean; 
-  onToggle: () => void;
-}) {
-  const color = getProviderColor(model.provider);
-
-  return (
-    <div
-      className={clsx(
-        "bg-neutral-900 rounded-xl border px-4 py-3 flex items-center gap-3 hover:bg-neutral-800/50 transition-colors",
-        isEnabled ? "border-neutral-800" : "border-neutral-800 opacity-50"
-      )}
-    >
-      <div className="text-neutral-600">
-        <GripVertical size={16} className="opacity-30" />
-      </div>
-      
-      <div
-        className="w-10 h-10 rounded-lg flex items-center justify-center"
-        style={{ backgroundColor: `${color}20`, borderLeft: `3px solid ${color}` }}
-      >
-        <ProviderIcon provider={model.provider} size={24} />
-      </div>
-      
-      <div className="flex-1 min-w-0">
-        <p className="font-mono text-sm truncate">{model.id}</p>
-        <p className="text-xs text-neutral-500">{getProviderDisplayName(model.provider)}</p>
-      </div>
-
-      <button
-        onClick={onToggle}
-        className={clsx(
-          "p-2 rounded-lg transition-colors",
-          isEnabled
-            ? "text-green-400 hover:bg-green-500/20"
-            : "text-neutral-500 hover:bg-neutral-700"
-        )}
-        title={isEnabled ? "Disable model" : "Enable model"}
-      >
-        {isEnabled ? <Eye size={16} /> : <EyeOff size={16} />}
+        {isEnabled ? <Eye size={14} /> : <EyeOff size={14} />}
       </button>
     </div>
   );

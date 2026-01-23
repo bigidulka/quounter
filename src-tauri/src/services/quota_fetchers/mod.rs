@@ -55,6 +55,8 @@ pub struct ModelQuota {
     pub percentage: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unlimited: Option<bool>,
 }
 
 impl ModelQuota {
@@ -70,6 +72,7 @@ impl ModelQuota {
             limit,
             percentage,
             reset_at: None,
+            unlimited: None,
         }
     }
 
@@ -80,6 +83,18 @@ impl ModelQuota {
             limit: 0,
             percentage,
             reset_at: None,
+            unlimited: None,
+        }
+    }
+
+    pub fn unlimited(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            used: 0,
+            limit: 0,
+            percentage: 100.0,
+            reset_at: None,
+            unlimited: Some(true),
         }
     }
 
@@ -95,9 +110,16 @@ pub fn get_cli_proxy_auth_dir() -> PathBuf {
         .join(".cli-proxy-api")
 }
 
+pub fn is_auth_file_match(name: &str, prefix: &str) -> bool {
+    let base_name = name
+        .trim_end_matches(".disabled")
+        .trim_end_matches(".quota_out");
+    base_name.starts_with(prefix) && base_name.ends_with(".json")
+}
+
 pub fn build_http_client(proxy_url: Option<&str>) -> Option<reqwest::blocking::Client> {
     let mut builder =
-        reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(8));
+        reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(5));
 
     if let Some(url) = proxy_url {
         if !url.is_empty() {
