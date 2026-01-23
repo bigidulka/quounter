@@ -205,7 +205,7 @@ export function VirtualModelsScreen() {
                   setEditingModel(null);
                   setShowVirtualModelModal(true);
                 }}
-                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
               >
                 <Plus size={14} />
                 Add Virtual Model
@@ -224,7 +224,7 @@ export function VirtualModelsScreen() {
                     setEditingModel(null);
                     setShowVirtualModelModal(true);
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm bg-blue-600 hover:bg-blue-500 rounded-lg transition-colors"
                 >
                   <Plus size={14} />
                   Create First Virtual Model
@@ -639,7 +639,7 @@ function VirtualModelModal({ model, onSave, onClose }: VirtualModelModalProps) {
           <button
             onClick={handleSubmit}
             disabled={!isValid}
-            className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-neutral-700 disabled:text-neutral-500 rounded-lg transition-colors"
+            className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:bg-neutral-700 disabled:text-neutral-500 rounded-lg transition-colors"
           >
             {isEditing ? "Save" : "Create"}
           </button>

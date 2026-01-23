@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub const DEFAULT_PROXY_PORT: u16 = 8318;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AIProvider {
@@ -105,7 +107,7 @@ impl ProxyStatus {
     pub fn new() -> Self {
         Self {
             running: false,
-            port: 8318,
+            port: DEFAULT_PROXY_PORT,
         }
     }
 
@@ -302,6 +304,8 @@ pub struct FallbackEntry {
     #[serde(rename = "modelId")]
     pub model_id: String,
     pub priority: i32,
+    #[serde(default)]
+    pub fork: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

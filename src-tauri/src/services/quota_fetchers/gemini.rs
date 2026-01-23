@@ -1,4 +1,4 @@
-use super::{get_cli_proxy_auth_dir, ModelQuota, QuotaError, QuotaInfo};
+use super::{get_cli_proxy_auth_dir, is_auth_file_match, ModelQuota, QuotaError, QuotaInfo};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::Deserialize;
 use std::fs;
@@ -44,7 +44,7 @@ impl GeminiQuotaFetcher {
                 let path = entry.path();
                 if path.is_file() {
                     if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        if name.starts_with("gemini") && name.ends_with(".json") {
+                        if is_auth_file_match(name, "gemini") {
                             files.push(path);
                         }
                     }
@@ -138,6 +138,7 @@ impl GeminiQuotaFetcher {
                         limit: 0,
                         percentage: -1.0,
                         reset_at: None,
+                        unlimited: None,
                     }],
                     plan_type: None,
                 });

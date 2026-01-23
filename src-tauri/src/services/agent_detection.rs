@@ -3,7 +3,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
-use crate::models::{AgentConfigType, AgentStatus, CLIAgent};
+use crate::models::{AgentConfigType, AgentStatus, CLIAgent, DEFAULT_PROXY_PORT};
 
 const COMMON_BINARY_PATHS: &[&str] = &[
     "/usr/local/bin",
@@ -20,8 +20,6 @@ const COMMON_BINARY_PATHS: &[&str] = &[
     "~/.asdf/shims",
     "~/.local/share/mise/shims",
 ];
-
-const DEFAULT_PROXY_PORT: u16 = 8318;
 
 pub fn detect_all_agents() -> Vec<AgentStatus> {
     detect_all_agents_with_port(DEFAULT_PROXY_PORT)

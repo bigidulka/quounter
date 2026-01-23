@@ -108,6 +108,9 @@ interface SettingsState {
   totalUsageMode: TotalUsageMode;
   modelAggregationMode: ModelAggregationMode;
   aggregateAccountsByProvider: boolean;
+  sortProvidersBy: "name" | "quota";
+  sortAccountsBy: "name" | "quota";
+  sortModelsBy: "name" | "quota";
 
   // Menu Bar
   showMenuBarIcon: boolean;
@@ -142,6 +145,9 @@ interface SettingsState {
   setTotalUsageMode: (mode: TotalUsageMode) => void;
   setModelAggregationMode: (mode: ModelAggregationMode) => void;
   setAggregateAccountsByProvider: (enabled: boolean) => void;
+  setSortProvidersBy: (sort: "name" | "quota") => void;
+  setSortAccountsBy: (sort: "name" | "quota") => void;
+  setSortModelsBy: (sort: "name" | "quota") => void;
   setShowMenuBarIcon: (show: boolean) => void;
   setShowQuotaInMenuBar: (show: boolean) => void;
   setMenuBarColorMode: (mode: MenuBarColorMode) => void;
@@ -180,6 +186,9 @@ export const useSettingsStore = create<SettingsState>()(
       totalUsageMode: "sessionOnly",
       modelAggregationMode: "lowest",
       aggregateAccountsByProvider: false,
+      sortProvidersBy: "name",
+      sortAccountsBy: "name",
+      sortModelsBy: "quota",
 
       // Menu Bar / System Tray
       showMenuBarIcon: true,
@@ -215,6 +224,9 @@ export const useSettingsStore = create<SettingsState>()(
       setTotalUsageMode: (mode) => set({ totalUsageMode: mode }),
       setModelAggregationMode: (mode) => set({ modelAggregationMode: mode }),
       setAggregateAccountsByProvider: (enabled) => set({ aggregateAccountsByProvider: enabled }),
+      setSortProvidersBy: (sort) => set({ sortProvidersBy: sort }),
+      setSortAccountsBy: (sort) => set({ sortAccountsBy: sort }),
+      setSortModelsBy: (sort) => set({ sortModelsBy: sort }),
       setShowMenuBarIcon: (show) => set({ showMenuBarIcon: show }),
       setShowQuotaInMenuBar: (show) => set({ showQuotaInMenuBar: show }),
       setMenuBarColorMode: (mode) => set({ menuBarColorMode: mode }),
@@ -245,6 +257,9 @@ export const useSettingsStore = create<SettingsState>()(
         totalUsageMode: state.totalUsageMode,
         modelAggregationMode: state.modelAggregationMode,
         aggregateAccountsByProvider: state.aggregateAccountsByProvider,
+        sortProvidersBy: state.sortProvidersBy,
+        sortAccountsBy: state.sortAccountsBy,
+        sortModelsBy: state.sortModelsBy,
         showMenuBarIcon: state.showMenuBarIcon,
         showQuotaInMenuBar: state.showQuotaInMenuBar,
         menuBarColorMode: state.menuBarColorMode,

@@ -116,6 +116,10 @@ export async function deleteAuthFile(name: string): Promise<void> {
   return invoke("delete_auth_file", { name });
 }
 
+export async function toggleAuthFile(name: string, disable: boolean): Promise<void> {
+  return invoke("toggle_auth_file", { name, disable });
+}
+
 export async function fetchApiKeys(): Promise<string[]> {
   return invoke("fetch_api_keys");
 }
@@ -166,6 +170,8 @@ export interface ModelQuota {
   percentage: number;
   reset_at?: string;
   reset_at_full?: string;
+  percentage_after_first_reset?: number;
+  unlimited?: boolean;
 }
 
 export interface SubscriptionInfo {

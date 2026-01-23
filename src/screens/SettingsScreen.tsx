@@ -24,6 +24,7 @@ import {
   KeyRound,
   Save,
   Network,
+  Monitor,
 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { clsx } from "clsx";
@@ -470,6 +471,9 @@ export function SettingsScreen() {
           </SettingsRow>
         </SettingsSection>
 
+        {/* System Settings Section */}
+        <SystemSettingsSection />
+
         {/* Notifications Section */}
         <NotificationsSection />
 
@@ -868,6 +872,61 @@ function NotificationsSection() {
           </SettingsRow>
         </>
       )}
+    </SettingsSection>
+  );
+}
+
+function SystemSettingsSection() {
+  const settings = useSettingsStore();
+  const [isAutoStartEnabled, setIsAutoStartEnabled] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    loadAutoStartStatus();
+  }, []);
+
+  const loadAutoStartStatus = async () => {
+    try {
+      const { isEnabled } = await import("@tauri-apps/plugin-autostart");
+      const enabled = await isEnabled();
+      setIsAutoStartEnabled(enabled);
+    } catch (e) {
+      console.error("Failed to load autostart status:", e);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleToggleAutoStart = async (enabled: boolean) => {
+    try {
+      const { enable, disable } = await import("@tauri-apps/plugin-autostart");
+      if (enabled) {
+        await enable();
+      } else {
+        await disable();
+      }
+      setIsAutoStartEnabled(enabled);
+    } catch (e) {
+      console.error("Failed to toggle autostart:", e);
+    }
+  };
+
+  return (
+    <SettingsSection title="System" icon={<Monitor size={20} />}>
+      <SettingsRow label="Launch at Login" description="Start Quounter automatically when you log in">
+        <Toggle
+          checked={isAutoStartEnabled}
+          onChange={handleToggleAutoStart}
+          disabled={isLoading}
+        />
+      </SettingsRow>
+
+      <SettingsRow label="Auto-start CLIProxy" description="Automatically start the proxy server when Quounter launches">
+        <Toggle
+          checked={settings.autoStartProxy}
+          onChange={settings.setAutoStartProxy}
+        />
+      </SettingsRow>
     </SettingsSection>
   );
 }

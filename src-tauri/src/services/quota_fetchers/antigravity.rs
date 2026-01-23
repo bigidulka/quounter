@@ -1,4 +1,7 @@
-use super::{build_http_client, get_cli_proxy_auth_dir, ModelQuota, QuotaError, QuotaInfo};
+use super::{
+    build_http_client, get_cli_proxy_auth_dir, is_auth_file_match, ModelQuota, QuotaError,
+    QuotaInfo,
+};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs;
@@ -85,7 +88,7 @@ impl AntigravityQuotaFetcher {
                 let path = entry.path();
                 if path.is_file() {
                     if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        if name.starts_with("antigravity-") && name.ends_with(".json") {
+                        if is_auth_file_match(name, "antigravity-") {
                             files.push(path);
                         }
                     }
@@ -137,7 +140,10 @@ impl AntigravityQuotaFetcher {
         Some(token_response.access_token)
     }
 
-    fn fetch_project_id_sync(access_token: &str, proxy_url: Option<&str>) -> Option<String> {
+    fn fetch_project_info_sync(
+        access_token: &str,
+        proxy_url: Option<&str>,
+    ) -> Option<(Option<String>, Option<String>)> {
         let client = build_http_client(proxy_url)?;
 
         let payload = serde_json::json!({
@@ -156,41 +162,18 @@ impl AntigravityQuotaFetcher {
             .ok()?;
 
         if !response.status().is_success() {
-            return None;
-        }
-
-        let project_response: LoadProjectResponse = response.json().ok()?;
-        project_response.cloudaicompanion_project
-    }
-
-    fn get_plan_type_sync(access_token: &str, proxy_url: Option<&str>) -> Option<String> {
-        let client = build_http_client(proxy_url)?;
-
-        let payload = serde_json::json!({
-            "metadata": {
-                "ideType": "ANTIGRAVITY"
-            }
-        });
-
-        let response = client
-            .post(LOAD_PROJECT_API_URL)
-            .header("Authorization", format!("Bearer {}", access_token))
-            .header("User-Agent", USER_AGENT)
-            .header("Content-Type", "application/json")
-            .json(&payload)
-            .send()
-            .ok()?;
-
-        if !response.status().is_success() {
-            return None;
+            return Some((None, None));
         }
 
         let project_response: LoadProjectResponse = response.json().ok()?;
 
-        let tier = project_response
+        let project_id = project_response.cloudaicompanion_project;
+        let plan_type = project_response
             .paid_tier
-            .or(project_response.current_tier)?;
-        tier.name.or(tier.id)
+            .or(project_response.current_tier)
+            .and_then(|tier| tier.name.or(tier.id));
+
+        Some((project_id, plan_type))
     }
 
     fn fetch_quota_sync(
@@ -240,6 +223,7 @@ impl AntigravityQuotaFetcher {
                     limit: 0,
                     percentage,
                     reset_at,
+                    unlimited: None,
                 });
             }
         }
@@ -290,9 +274,12 @@ impl AntigravityQuotaFetcher {
     }
 
     pub fn get_accounts_with_proxy(proxy_url: Option<&str>) -> Vec<QuotaInfo> {
+        use std::sync::Arc;
+        use std::thread;
+
         let files = Self::find_auth_files();
-        let mut accounts = Vec::new();
         let mut seen_emails = std::collections::HashSet::new();
+        let mut valid_accounts: Vec<(String, String)> = Vec::new();
 
         for file in files {
             if let Ok(Some((access_token, email, _))) =
@@ -312,23 +299,37 @@ impl AntigravityQuotaFetcher {
                     continue;
                 }
                 seen_emails.insert(account_email.clone());
-
-                let project_id = Self::fetch_project_id_sync(&access_token, proxy_url);
-                let plan_type = Self::get_plan_type_sync(&access_token, proxy_url);
-
-                let models =
-                    Self::fetch_quota_sync(&access_token, project_id.as_deref(), proxy_url)
-                        .unwrap_or_else(|| vec![ModelQuota::with_percentage("quota", -1.0)]);
-
-                accounts.push(QuotaInfo {
-                    provider: "antigravity".to_string(),
-                    account: account_email,
-                    models,
-                    plan_type,
-                });
+                valid_accounts.push((access_token, account_email));
             }
         }
 
-        accounts
+        let proxy_url = proxy_url.map(|s| Arc::new(s.to_string()));
+
+        let handles: Vec<_> = valid_accounts
+            .into_iter()
+            .map(|(access_token, account_email)| {
+                let proxy = proxy_url.clone();
+                thread::spawn(move || {
+                    let proxy_ref = proxy.as_ref().map(|s| s.as_str());
+
+                    let (project_id, plan_type) =
+                        Self::fetch_project_info_sync(&access_token, proxy_ref)
+                            .unwrap_or((None, None));
+
+                    let models =
+                        Self::fetch_quota_sync(&access_token, project_id.as_deref(), proxy_ref)
+                            .unwrap_or_else(|| vec![ModelQuota::with_percentage("quota", -1.0)]);
+
+                    QuotaInfo {
+                        provider: "antigravity".to_string(),
+                        account: account_email,
+                        models,
+                        plan_type,
+                    }
+                })
+            })
+            .collect();
+
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
     }
 }

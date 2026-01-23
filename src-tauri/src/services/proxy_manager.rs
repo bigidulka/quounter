@@ -9,7 +9,7 @@ use flate2::read::GzDecoder;
 use tar::Archive;
 use zip::ZipArchive;
 
-use crate::models::ProxyStatus;
+use crate::models::{ProxyStatus, DEFAULT_PROXY_PORT};
 
 #[derive(Error, Debug)]
 pub enum ProxyError {
@@ -130,11 +130,11 @@ impl ProxyManager {
     }
 
     pub fn base_url(&self) -> String {
-        format!("http://127.0.0.1:{}", 8318)
+        format!("http://127.0.0.1:{}", DEFAULT_PROXY_PORT)
     }
 
     pub fn port(&self) -> u16 {
-        8318
+        DEFAULT_PROXY_PORT
     }
 
     pub fn management_url(&self) -> String {
@@ -466,6 +466,26 @@ impl ProxyManager {
         Ok(release.tag_name)
     }
 
+    pub async fn get_proxy_url(&self) -> Option<String> {
+        if !self.config_path.exists() {
+            return None;
+        }
+        
+        if let Ok(content) = std::fs::read_to_string(&self.config_path) {
+            for line in content.lines() {
+                if line.starts_with("proxy-url:") {
+                    let value = line.trim_start_matches("proxy-url:").trim();
+                    let value = value.trim_matches('"').trim_matches('\'');
+                    if !value.is_empty() {
+                        return Some(value.to_string());
+                    }
+                }
+            }
+        }
+        
+        None
+    }
+
     fn ensure_config_exists(&self) {
         if self.config_path.exists() {
             return;
@@ -474,7 +494,7 @@ impl ProxyManager {
         let key = self.management_key.blocking_read().clone();
         let default_config = format!(
             r#"host: "127.0.0.1"
-port: 8318
+port: {}
 auth-dir: "{}"
 proxy-url: ""
 
@@ -499,6 +519,7 @@ quota-exceeded:
 request-retry: 3
 max-retry-interval: 30
 "#,
+            DEFAULT_PROXY_PORT,
             self.auth_dir.display(),
             Uuid::new_v4(),
             key

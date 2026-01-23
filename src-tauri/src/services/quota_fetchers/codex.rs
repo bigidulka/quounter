@@ -1,4 +1,7 @@
-use super::{build_http_client, get_cli_proxy_auth_dir, ModelQuota, QuotaError, QuotaInfo};
+use super::{
+    build_http_client, get_cli_proxy_auth_dir, is_auth_file_match, ModelQuota, QuotaError,
+    QuotaInfo,
+};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::Deserialize;
 use std::fs;
@@ -86,7 +89,7 @@ impl CodexQuotaFetcher {
                 let path = entry.path();
                 if path.is_file() {
                     if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                        if name.starts_with("codex-") && name.ends_with(".json") {
+                        if is_auth_file_match(name, "codex-") {
                             files.push(path);
                         }
                     }
@@ -199,8 +202,11 @@ impl CodexQuotaFetcher {
     }
 
     pub fn get_accounts_with_proxy(proxy_url: Option<&str>) -> Vec<QuotaInfo> {
+        use std::sync::Arc;
+        use std::thread;
+
         let files = Self::find_auth_files();
-        let mut accounts = Vec::new();
+        let mut valid_accounts: Vec<(String, String, Option<String>)> = Vec::new();
         let mut seen_emails = std::collections::HashSet::new();
 
         for file in files {
@@ -217,61 +223,73 @@ impl CodexQuotaFetcher {
                     continue;
                 }
                 seen_emails.insert(email.clone());
-
-                let mut models = Vec::new();
-                let mut plan_type = None;
-
-                if let Some((usage, _)) =
-                    Self::fetch_usage_sync(&access_token, account_id.as_deref(), proxy_url)
-                {
-                    plan_type = usage.plan_type;
-
-                    if let Some(rate_limit) = usage.rate_limit {
-                        if let Some(primary) = rate_limit.primary_window {
-                            if let Some(used_percent) = primary.used_percent {
-                                let remaining = (100 - used_percent).max(0).min(100) as f64;
-                                let reset_at = primary.reset_at.map(|ts| {
-                                    chrono::DateTime::from_timestamp(ts, 0)
-                                        .map(|dt| dt.to_rfc3339())
-                                        .unwrap_or_default()
-                                });
-                                models.push(
-                                    ModelQuota::with_percentage("session", remaining)
-                                        .with_reset(reset_at),
-                                );
-                            }
-                        }
-
-                        if let Some(secondary) = rate_limit.secondary_window {
-                            if let Some(used_percent) = secondary.used_percent {
-                                let remaining = (100 - used_percent).max(0).min(100) as f64;
-                                let reset_at = secondary.reset_at.map(|ts| {
-                                    chrono::DateTime::from_timestamp(ts, 0)
-                                        .map(|dt| dt.to_rfc3339())
-                                        .unwrap_or_default()
-                                });
-                                models.push(
-                                    ModelQuota::with_percentage("weekly", remaining)
-                                        .with_reset(reset_at),
-                                );
-                            }
-                        }
-                    }
-                }
-
-                if models.is_empty() {
-                    models.push(ModelQuota::with_percentage("quota", -1.0));
-                }
-
-                accounts.push(QuotaInfo {
-                    provider: "codex".to_string(),
-                    account: email,
-                    models,
-                    plan_type,
-                });
+                valid_accounts.push((access_token, email, account_id));
             }
         }
 
-        accounts
+        let proxy_url = proxy_url.map(|s| Arc::new(s.to_string()));
+
+        let handles: Vec<_> = valid_accounts
+            .into_iter()
+            .map(|(access_token, email, account_id)| {
+                let proxy = proxy_url.clone();
+                thread::spawn(move || {
+                    let proxy_ref = proxy.as_ref().map(|s| s.as_str());
+                    let mut models = Vec::new();
+                    let mut plan_type = None;
+
+                    if let Some((usage, _)) =
+                        Self::fetch_usage_sync(&access_token, account_id.as_deref(), proxy_ref)
+                    {
+                        plan_type = usage.plan_type;
+
+                        if let Some(rate_limit) = usage.rate_limit {
+                            if let Some(primary) = rate_limit.primary_window {
+                                if let Some(used_percent) = primary.used_percent {
+                                    let remaining = (100 - used_percent).max(0).min(100) as f64;
+                                    let reset_at = primary.reset_at.map(|ts| {
+                                        chrono::DateTime::from_timestamp(ts, 0)
+                                            .map(|dt| dt.to_rfc3339())
+                                            .unwrap_or_default()
+                                    });
+                                    models.push(
+                                        ModelQuota::with_percentage("session", remaining)
+                                            .with_reset(reset_at),
+                                    );
+                                }
+                            }
+
+                            if let Some(secondary) = rate_limit.secondary_window {
+                                if let Some(used_percent) = secondary.used_percent {
+                                    let remaining = (100 - used_percent).max(0).min(100) as f64;
+                                    let reset_at = secondary.reset_at.map(|ts| {
+                                        chrono::DateTime::from_timestamp(ts, 0)
+                                            .map(|dt| dt.to_rfc3339())
+                                            .unwrap_or_default()
+                                    });
+                                    models.push(
+                                        ModelQuota::with_percentage("weekly", remaining)
+                                            .with_reset(reset_at),
+                                    );
+                                }
+                            }
+                        }
+                    }
+
+                    if models.is_empty() {
+                        models.push(ModelQuota::with_percentage("quota", -1.0));
+                    }
+
+                    QuotaInfo {
+                        provider: "codex".to_string(),
+                        account: email,
+                        models,
+                        plan_type,
+                    }
+                })
+            })
+            .collect();
+
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
     }
 }

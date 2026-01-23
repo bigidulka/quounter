@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useAppStore } from "../lib/store";
-import { useQuotaStore, getGroupedQuotas, getLowestQuotaForProvider, aggregateQuotasForProvider } from "../lib/quotaStore";
+import { useQuotaStore, getGroupedQuotas, getAggregatedQuotaForProvider, aggregateQuotasForProvider } from "../lib/quotaStore";
 import { useSettingsStore } from "../lib/settingsStore";
 import { ProviderIcon, getProviderDisplayName } from "./ProviderIcon";
 import { QuotaInfo } from "../lib/api";
@@ -67,6 +67,7 @@ export function TrayMenu({ onOpenApp, onQuit }: TrayMenuProps) {
             selectedProvider={selectedProvider}
             onSelect={setSelectedProvider}
             groupedQuotas={groupedQuotas}
+            aggregationMode={settings.modelAggregationMode}
           />
 
           <div className="max-h-64 overflow-y-auto">
@@ -198,19 +199,21 @@ function TrayProviderPicker({
   selectedProvider,
   onSelect,
   groupedQuotas,
+  aggregationMode,
 }: {
   providers: string[];
   selectedProvider: string | null;
   onSelect: (provider: string) => void;
   groupedQuotas: Record<string, QuotaInfo[]>;
+  aggregationMode: "lowest" | "average";
 }) {
   return (
     <div className="px-3 py-2 border-b border-neutral-800">
       <div className="flex flex-wrap gap-1.5">
         {providers.map((provider) => {
           const isSelected = selectedProvider === provider;
-          const lowestQuota = getLowestQuotaForProvider(groupedQuotas[provider]);
-          const remaining = Math.max(0, 100 - lowestQuota);
+          const aggregatedQuota = getAggregatedQuotaForProvider(groupedQuotas[provider], aggregationMode);
+          const remaining = Math.max(0, 100 - aggregatedQuota);
 
           return (
             <button

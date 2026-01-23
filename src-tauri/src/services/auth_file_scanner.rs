@@ -13,6 +13,7 @@ pub struct LocalAuthFile {
     pub account: Option<String>,
     pub status: String,
     pub disabled: bool,
+    pub quota_out: bool,
     pub path: String,
 }
 
@@ -23,6 +24,7 @@ struct GenericAuthFile {
     access_token: Option<String>,
     token: Option<String>,
     api_key: Option<String>,
+    #[allow(dead_code)]
     disabled: Option<bool>,
 }
 
@@ -39,8 +41,15 @@ pub fn scan_auth_files() -> Vec<LocalAuthFile> {
             let path = entry.path();
             if path.is_file() {
                 if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-                    if name.ends_with(".json") && !name.starts_with(".") {
-                        if let Some(auth_file) = parse_auth_file(&path, name) {
+                    let is_disabled = name.ends_with(".disabled");
+                    let is_quota_out =
+                        name.ends_with(".quota_out") || name.ends_with(".quota_out.disabled");
+                    let is_json = name.contains(".json");
+
+                    if is_json && !name.starts_with(".") {
+                        if let Some(auth_file) =
+                            parse_auth_file(&path, name, is_disabled, is_quota_out)
+                        {
                             files.push(auth_file);
                         }
                     }
@@ -52,16 +61,40 @@ pub fn scan_auth_files() -> Vec<LocalAuthFile> {
     files
 }
 
-fn parse_auth_file(path: &PathBuf, filename: &str) -> Option<LocalAuthFile> {
+fn parse_auth_file(
+    path: &PathBuf,
+    filename: &str,
+    is_file_disabled: bool,
+    is_quota_out: bool,
+) -> Option<LocalAuthFile> {
     let content = fs::read_to_string(path).ok()?;
     let parsed: GenericAuthFile = serde_json::from_str(&content).ok()?;
 
-    let provider = detect_provider(filename);
+    // Убираем .disabled и .quota_out для логики имени
+    let base_filename = filename
+        .trim_end_matches(".disabled")
+        .trim_end_matches(".quota_out");
+
+    let provider = detect_provider(base_filename);
+
+    // Проверяем наличие любых валидных кредов
     let has_credentials =
         parsed.access_token.is_some() || parsed.token.is_some() || parsed.api_key.is_some();
 
-    let status = if has_credentials { "ready" } else { "invalid" };
-    let account_name = extract_account_name(filename, &parsed);
+    // disabled определяется ТОЛЬКО снаружи
+    let disabled = is_file_disabled;
+
+    let status = if disabled {
+        "disabled"
+    } else if is_quota_out {
+        "quota_out"
+    } else if has_credentials {
+        "ready"
+    } else {
+        "invalid"
+    };
+
+    let account_name = extract_account_name(base_filename, &parsed);
 
     Some(LocalAuthFile {
         id: filename.to_string(),
@@ -70,7 +103,8 @@ fn parse_auth_file(path: &PathBuf, filename: &str) -> Option<LocalAuthFile> {
         email: parsed.email.clone(),
         account: parsed.account.or(Some(account_name)),
         status: status.to_string(),
-        disabled: parsed.disabled.unwrap_or(false),
+        disabled,
+        quota_out: is_quota_out,
         path: path.to_string_lossy().to_string(),
     })
 }

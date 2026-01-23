@@ -368,6 +368,87 @@ async fn delete_auth_file(state: State<'_, AppState>, name: String) -> Result<()
 }
 
 #[tauri::command]
+async fn toggle_auth_file(_state: State<'_, AppState>, name: String, disable: bool) -> Result<(), String> {
+    let auth_dir = dirs::home_dir()
+        .ok_or("Cannot find home directory")?
+        .join(".cli-proxy-api");
+    
+    let base_name = name.trim_end_matches(".disabled");
+    let current_path = auth_dir.join(&name);
+    let json_path = auth_dir.join(format!("{}", base_name));
+    let disabled_path = auth_dir.join(format!("{}.disabled", base_name));
+    
+    if disable {
+        if current_path.exists() && !name.ends_with(".disabled") {
+            std::fs::rename(&json_path, &disabled_path)
+                .map_err(|e| format!("Failed to disable: {}", e))?;
+        }
+    } else {
+        if disabled_path.exists() {
+            std::fs::rename(&disabled_path, &json_path)
+                .map_err(|e| format!("Failed to enable: {}", e))?;
+        }
+    }
+    
+    Ok(())
+}
+
+#[tauri::command]
+async fn set_auth_file_quota_out(name: String, quota_out: bool) -> Result<(), String> {
+    let auth_dir = dirs::home_dir()
+        .ok_or("Cannot find home directory")?
+        .join(".cli-proxy-api");
+    
+    let base_name = name
+        .trim_end_matches(".disabled")
+        .trim_end_matches(".quota_out");
+    
+    let has_disabled = name.ends_with(".disabled") || 
+        auth_dir.join(format!("{}.quota_out.disabled", base_name)).exists();
+    
+    let current_path = auth_dir.join(&name);
+    
+    let possible_paths = vec![
+        auth_dir.join(format!("{}", base_name)),
+        auth_dir.join(format!("{}.quota_out", base_name)),
+        auth_dir.join(format!("{}.disabled", base_name)),
+        auth_dir.join(format!("{}.quota_out.disabled", base_name)),
+    ];
+    
+    let existing_path = possible_paths.iter()
+        .find(|p| p.exists())
+        .cloned()
+        .unwrap_or(current_path);
+    
+    if !existing_path.exists() {
+        return Err(format!("Auth file not found: {}", name));
+    }
+    
+    let target_name = if quota_out {
+        if has_disabled {
+            format!("{}.quota_out.disabled", base_name)
+        } else {
+            format!("{}.quota_out", base_name)
+        }
+    } else {
+        if has_disabled {
+            format!("{}.disabled", base_name)
+        } else {
+            base_name.to_string()
+        }
+    };
+    
+    let target_path = auth_dir.join(&target_name);
+    
+    if existing_path != target_path {
+        std::fs::rename(&existing_path, &target_path)
+            .map_err(|e| format!("Failed to rename auth file: {}", e))?;
+    }
+    
+    Ok(())
+}
+
+#[tauri::command]
 async fn fetch_api_keys(state: State<'_, AppState>) -> Result<Vec<String>, String> {
     let Some(client) = state.get_api_client().await else {
         return Err("Proxy not running".to_string());
@@ -483,11 +564,7 @@ fn get_all_providers() -> Vec<serde_json::Value> {
 
 #[tauri::command]
 async fn fetch_direct_quotas(state: State<'_, AppState>) -> Result<Vec<quota_fetchers::QuotaInfo>, String> {
-    let proxy_url = if let Some(client) = state.get_api_client().await {
-        client.fetch_config().await.ok().and_then(|c| c.proxy_url)
-    } else {
-        None
-    };
+    let proxy_url = state.proxy_manager.get_proxy_url().await;
     
     tokio::task::spawn_blocking(move || quota_fetchers::get_all_quotas_with_proxy(proxy_url))
         .await
@@ -867,6 +944,7 @@ async fn add_fallback_entry(
     model_id: String,
     provider: String,
     target_model_id: String,
+    fork: Option<bool>,
 ) -> Result<(), String> {
     {
         let mut config = state.fallback_config.write().await;
@@ -879,6 +957,7 @@ async fn add_fallback_entry(
                 provider,
                 model_id: target_model_id,
                 priority: next_priority,
+                fork,
             };
             
             model.fallback_entries.push(entry);
@@ -956,12 +1035,13 @@ async fn sync_virtual_models_to_proxy(state: State<'_, AppState>) -> Result<(), 
     
     let config = state.fallback_config.read().await;
     
-    if !config.is_enabled {
-        return Ok(());
-    }
-    
     let mut mappings: std::collections::HashMap<String, Vec<services::management_api::OAuthModelMapping>> = 
         std::collections::HashMap::new();
+    
+    if !config.is_enabled {
+        client.set_oauth_model_mappings(&mappings).await.map_err(|e| e.to_string())?;
+        return Ok(());
+    }
     
     for model in config.virtual_models.iter().filter(|m| m.is_enabled && !m.fallback_entries.is_empty()) {
         let sorted_entries: Vec<_> = {
@@ -970,13 +1050,13 @@ async fn sync_virtual_models_to_proxy(state: State<'_, AppState>) -> Result<(), 
             entries
         };
         
-        if let Some(first_entry) = sorted_entries.first() {
-            let provider_key = first_entry.provider.to_lowercase();
+        for entry in sorted_entries {
+            let provider_key = entry.provider.to_lowercase();
             
             let mapping = services::management_api::OAuthModelMapping {
-                name: first_entry.model_id.clone(),
+                name: entry.model_id.clone(),
                 alias: model.name.clone(),
-                fork: true,
+                fork: entry.fork.unwrap_or(true),
             };
             
             mappings.entry(provider_key).or_default().push(mapping);
@@ -1434,6 +1514,10 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(AppState::new())
         .setup(|app| {
             let state = app.state::<AppState>();
@@ -1575,6 +1659,8 @@ pub fn run() {
             scan_local_auth_files,
             fetch_usage_stats,
             delete_auth_file,
+            toggle_auth_file,
+            set_auth_file_quota_out,
             fetch_api_keys,
             add_api_key,
             delete_api_key,

@@ -20,6 +20,8 @@ import {
 } from "./api";
 import { notifyProxyCrash } from "./notifications";
 
+export const DEFAULT_PROXY_PORT = 8318;
+
 export type NavigationPage =
   | "dashboard"
   | "quota"
@@ -67,7 +69,7 @@ interface AppState {
 
 export const useAppStore = create<AppState>((set, get) => ({
   currentPage: "dashboard",
-  proxyStatus: { running: false, port: 8318 },
+  proxyStatus: { running: false, port: DEFAULT_PROXY_PORT },
   previousProxyRunning: null,
   authFiles: [],
   usageStats: null,
@@ -123,8 +125,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ proxyStatus: status, isLoading: false });
       
       if (status.running) {
-        await get().refreshAuthFiles();
-        await get().refreshUsageStats();
+        get().refreshAuthFiles();
+        get().refreshUsageStats();
       }
     } catch (e) {
       set({ isLoading: false, error: String(e) });
@@ -138,8 +140,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({ proxyStatus: status, isRestarting: false });
       
       if (status.running) {
-        await get().refreshAuthFiles();
-        await get().refreshUsageStats();
+        get().refreshAuthFiles();
+        get().refreshUsageStats();
       }
     } catch (e) {
       set({ isRestarting: false, error: String(e) });
@@ -225,14 +227,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       await get().refreshStatus();
       
       const status = get().proxyStatus;
+      set({ isLoading: false });
+      
       if (status.running) {
-        await get().refreshAuthFiles();
-        await get().refreshUsageStats();
+        get().refreshAuthFiles();
+        get().refreshUsageStats();
       }
     } catch (e) {
-      set({ error: String(e) });
-    } finally {
-      set({ isLoading: false });
+      set({ error: String(e), isLoading: false });
     }
   },
 
