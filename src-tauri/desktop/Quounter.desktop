@@ -1,0 +1,9 @@
+[Desktop Entry]
+Categories=Development;
+Comment=CLI Proxy Manager for AI Coding Agents
+Exec=env WEBKIT_DISABLE_DMABUF_RENDERER=1 quounter %u
+StartupWMClass=quounter
+Icon=quounter
+Name=Quounter
+Terminal=false
+Type=Application
