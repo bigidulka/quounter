@@ -58,7 +58,8 @@
         "bundleMediaFramework": false
       },
       "deb": {
-        "depends": []
+        "depends": [],
+        "desktopTemplate": "desktop/Quounter.desktop"
       }
     },
     "windows": {
