@@ -1,6 +1,7 @@
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Arc;
+use std::io::Read;
 use tokio::sync::RwLock;
 use thiserror::Error;
 use uuid::Uuid;
@@ -98,9 +99,98 @@ impl ProxyManager {
     }
 
     fn update_config_secret_key(config_path: &PathBuf, content: &str, new_key: &str) {
-        let re = regex::Regex::new(r#"secret-key:\s*["']?[^"'\n]*["']?"#).unwrap();
-        let updated = re.replace(content, format!(r#"secret-key: "{}""#, new_key));
-        std::fs::write(config_path, updated.as_ref()).ok();
+        if let Some(updated) = Self::replace_config_value(content, "secret-key", new_key) {
+            std::fs::write(config_path, updated).ok();
+        }
+    }
+
+    fn yaml_safe_path(path: &PathBuf) -> String {
+        path.to_string_lossy().replace('\\', "/")
+    }
+
+    fn replace_config_value(content: &str, key: &str, value: &str) -> Option<String> {
+        let pattern = format!(r#"{}:\s*["']?[^"'\n]*["']?"#, regex::escape(key));
+        let replacement = format!(r#"{}: "{}""#, key, value);
+        let re = regex::Regex::new(&pattern).ok()?;
+
+        if re.is_match(content) {
+            return Some(re.replace(content, replacement.as_str()).into_owned());
+        }
+
+        let mut updated = content.trim_end().to_string();
+        if !updated.ends_with('\n') {
+            updated.push('\n');
+        }
+        updated.push_str(&replacement);
+        updated.push('\n');
+        Some(updated)
+    }
+
+    fn build_default_config(auth_dir: &PathBuf, key: &str) -> String {
+        format!(
+            r#"host: "127.0.0.1"
+port: {}
+auth-dir: "{}"
+proxy-url: ""
+
+api-keys:
+  - "quounter-local-{}"
+
+remote-management:
+  allow-remote: false
+  secret-key: "{}"
+
+debug: false
+logging-to-file: false
+usage-statistics-enabled: true
+
+routing:
+  strategy: "round-robin"
+
+quota-exceeded:
+  switch-project: true
+  switch-preview-model: true
+
+request-retry: 3
+max-retry-interval: 30
+"#,
+            DEFAULT_PROXY_PORT,
+            Self::yaml_safe_path(auth_dir),
+            Uuid::new_v4(),
+            key
+        )
+    }
+
+    fn collect_child_output(child: &mut Child) -> (String, String) {
+        let mut stdout = String::new();
+        let mut stderr = String::new();
+
+        if let Some(mut pipe) = child.stdout.take() {
+            let _ = pipe.read_to_string(&mut stdout);
+        }
+
+        if let Some(mut pipe) = child.stderr.take() {
+            let _ = pipe.read_to_string(&mut stderr);
+        }
+
+        (stdout, stderr)
+    }
+
+    fn process_exit_detail(stdout: &str, stderr: &str) -> Option<String> {
+        [stderr, stdout]
+            .into_iter()
+            .flat_map(|output| output.lines().rev())
+            .map(str::trim)
+            .find(|line| !line.is_empty())
+            .map(ToOwned::to_owned)
+    }
+
+    fn startup_failure_message(exit_status: ExitStatus, stdout: &str, stderr: &str) -> String {
+        if let Some(detail) = Self::process_exit_detail(stdout, stderr) {
+            return format!("Process exited immediately with status {}: {}", exit_status, detail);
+        }
+
+        format!("Process exited immediately with status {}", exit_status)
     }
 
     #[cfg(target_os = "windows")]
@@ -199,6 +289,10 @@ impl ProxyManager {
         self.kill_existing_proxy_processes().await;
         
         if self.is_port_in_use(port) {
+            self.kill_processes_on_port(port).await;
+        }
+        
+        if self.is_port_in_use(port) {
             let mut starting = self.is_starting.write().await;
             *starting = false;
             return Err(ProxyError::PortInUse(port));
@@ -247,6 +341,49 @@ impl ProxyManager {
         }
     }
 
+    async fn kill_processes_on_port(&self, port: u16) {
+        log::warn!("Port {} is still in use, attempting cross-platform port cleanup", port);
+
+        #[cfg(unix)]
+        {
+            if let Ok(output) = Command::new("sh")
+                .arg("-c")
+                .arg(format!("lsof -ti tcp:{port} | xargs -r kill -9"))
+                .output()
+            {
+                log::info!(
+                    "Port cleanup exit: {}, stdout: {}, stderr: {}",
+                    output.status,
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+        }
+
+        #[cfg(windows)]
+        {
+            if let Ok(output) = Command::new("powershell")
+                .args([
+                    "-NoProfile",
+                    "-Command",
+                    &format!(
+                        "$pids = Get-NetTCPConnection -LocalPort {port} -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique; foreach ($processId in $pids) {{ if ($processId) {{ Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue }} }}"
+                    ),
+                ])
+                .output()
+            {
+                log::info!(
+                    "Port cleanup exit: {}, stdout: {}, stderr: {}",
+                    output.status,
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                );
+            }
+        }
+
+        tokio::time::sleep(tokio::time::Duration::from_millis(1000)).await;
+    }
+
     pub async fn cleanup_orphan_processes(&self) {
         self.kill_existing_proxy_processes().await;
     }
@@ -262,6 +399,7 @@ impl ProxyManager {
         drop(status);
 
         self.update_config_port(port);
+        self.sync_auth_dir_in_config();
         self.sync_secret_key_in_config().await;
 
         log::info!("Starting proxy with binary: {:?}, config: {:?}", self.binary_path, self.config_path);
@@ -276,7 +414,7 @@ impl ProxyManager {
             return Err(ProxyError::StartupFailed("Config file not found".to_string()));
         }
 
-        let child = Command::new(&self.binary_path)
+        let mut child = Command::new(&self.binary_path)
             .arg("-config")
             .arg(&self.config_path)
             .stdout(Stdio::piped())
@@ -290,44 +428,31 @@ impl ProxyManager {
         let pid = child.id();
         log::info!("Proxy process spawned with PID: {}", pid);
 
-        {
-            let mut process = self.process.write().await;
-            *process = Some(child);
-        }
-
         tokio::time::sleep(tokio::time::Duration::from_millis(2500)).await;
 
-        let is_running = {
-            let mut process = self.process.write().await;
-            if let Some(ref mut child) = *process {
-                match child.try_wait() {
-                    Ok(None) => {
-                        log::info!("Process {} is still running", pid);
-                        true
-                    }
-                    Ok(Some(exit_status)) => {
-                        log::error!("Proxy exited immediately with status: {:?}", exit_status);
-                        false
-                    }
-                    Err(e) => {
-                        log::error!("Error checking process status: {}", e);
-                        false
-                    }
-                }
-            } else {
-                log::error!("Process handle is None");
-                false
+        match child.try_wait() {
+            Ok(None) => {
+                log::info!("Process {} is still running", pid);
             }
-        };
-
-        if !is_running {
-            return Err(ProxyError::StartupFailed("Process exited immediately".to_string()));
+            Ok(Some(exit_status)) => {
+                let (stdout, stderr) = Self::collect_child_output(&mut child);
+                let failure_message = Self::startup_failure_message(exit_status, &stdout, &stderr);
+                log::error!("{}", failure_message);
+                return Err(ProxyError::StartupFailed(failure_message));
+            }
+            Err(e) => {
+                log::error!("Error checking process status: {}", e);
+                return Err(ProxyError::StartupFailed(format!("Failed to inspect process state: {}", e)));
+            }
         }
 
         log::info!("Waiting for proxy health check on port {}", port);
         for i in 0..15 {
             log::info!("Health check attempt {}/15", i + 1);
             if self.check_proxy_health(port).await {
+                let mut process = self.process.write().await;
+                *process = Some(child);
+
                 let mut status = self.status.write().await;
                 status.running = true;
                 log::info!("Proxy started successfully on port {}", port);
@@ -337,12 +462,8 @@ impl ProxyManager {
         }
 
         log::error!("Health check failed after 15 attempts");
-        {
-            let mut process = self.process.write().await;
-            if let Some(mut child) = process.take() {
-                let _ = child.kill();
-            }
-        }
+        let _ = child.kill();
+        let _ = child.wait();
         
         Err(ProxyError::StartupFailed("Proxy did not respond to health check".to_string()))
     }
@@ -351,8 +472,8 @@ impl ProxyManager {
         let url = format!("http://127.0.0.1:{}/v0/management/config", port);
         let key = self.management_key.read().await.clone();
         
-        log::debug!("Health check: {} with key {}", url, &key[..8]);
-        
+        log::debug!("Health check: {}", url);
+
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(3))
             .build();
@@ -394,11 +515,28 @@ impl ProxyManager {
                 }
             }
             
-            let replacement = format!(r#"secret-key: "{}""#, key);
-            let updated = re.replace(&content, replacement.as_str());
-            if updated != content {
-                std::fs::write(&self.config_path, updated.as_ref()).ok();
-                log::info!("Synced secret-key to config before proxy start");
+            if let Some(updated) = Self::replace_config_value(&content, "secret-key", &key) {
+                if updated != content {
+                    std::fs::write(&self.config_path, updated).ok();
+                    log::info!("Synced secret-key to config before proxy start");
+                }
+            }
+        }
+    }
+
+    fn sync_auth_dir_in_config(&self) {
+        if !self.config_path.exists() {
+            return;
+        }
+
+        let auth_dir = Self::yaml_safe_path(&self.auth_dir);
+
+        if let Ok(content) = std::fs::read_to_string(&self.config_path) {
+            if let Some(updated) = Self::replace_config_value(&content, "auth-dir", &auth_dir) {
+                if updated != content {
+                    std::fs::write(&self.config_path, updated).ok();
+                    log::info!("Synced auth-dir to config before proxy start");
+                }
             }
         }
     }
@@ -492,38 +630,7 @@ impl ProxyManager {
         }
 
         let key = self.management_key.blocking_read().clone();
-        let default_config = format!(
-            r#"host: "127.0.0.1"
-port: {}
-auth-dir: "{}"
-proxy-url: ""
-
-api-keys:
-  - "quounter-local-{}"
-
-remote-management:
-  allow-remote: false
-  secret-key: "{}"
-
-debug: false
-logging-to-file: false
-usage-statistics-enabled: true
-
-routing:
-  strategy: "round-robin"
-
-quota-exceeded:
-  switch-project: true
-  switch-preview-model: true
-
-request-retry: 3
-max-retry-interval: 30
-"#,
-            DEFAULT_PROXY_PORT,
-            self.auth_dir.display(),
-            Uuid::new_v4(),
-            key
-        );
+        let default_config = Self::build_default_config(&self.auth_dir, &key);
 
         std::fs::write(&self.config_path, default_config).ok();
     }
@@ -534,7 +641,7 @@ max-retry-interval: 30
         }
 
         if let Ok(content) = std::fs::read_to_string(&self.config_path) {
-            let updated = regex::Regex::new(r"port:\s*\d+")
+            let updated = regex::Regex::new(r"(?m)^port:\s*\d+")
                 .unwrap()
                 .replace(&content, format!("port: {}", port));
             std::fs::write(&self.config_path, updated.as_ref()).ok();
@@ -716,6 +823,77 @@ max-retry-interval: 30
 impl Default for ProxyManager {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(windows)]
+    fn failed_exit_status() -> ExitStatus {
+        Command::new("cmd")
+            .args(["/C", "exit 1"])
+            .status()
+            .unwrap()
+    }
+
+    #[cfg(not(windows))]
+    fn failed_exit_status() -> ExitStatus {
+        Command::new("sh")
+            .args(["-c", "exit 1"])
+            .status()
+            .unwrap()
+    }
+
+    #[test]
+    fn test_yaml_safe_path_normalizes_windows_separators() {
+        let path = PathBuf::from(r"C:\Users\brainplusplus\.cli-proxy-api");
+
+        assert_eq!(
+            ProxyManager::yaml_safe_path(&path),
+            "C:/Users/brainplusplus/.cli-proxy-api"
+        );
+    }
+
+    #[test]
+    fn test_build_default_config_uses_yaml_safe_auth_dir() {
+        let config = ProxyManager::build_default_config(
+            &PathBuf::from(r"C:\Users\brainplusplus\.cli-proxy-api"),
+            "secret-key",
+        );
+
+        assert!(config.contains(r#"auth-dir: "C:/Users/brainplusplus/.cli-proxy-api""#));
+        assert!(config.contains(r#"secret-key: "secret-key""#));
+    }
+
+    #[test]
+    fn test_replace_config_value_updates_auth_dir() {
+        let original = "auth-dir: \"C:\\\\Users\\\\brainplusplus\\\\.cli-proxy-api\"\nport: 8318\n";
+        let updated = ProxyManager::replace_config_value(
+            original,
+            "auth-dir",
+            "C:/Users/brainplusplus/.cli-proxy-api",
+        )
+        .unwrap();
+
+        assert!(updated.contains(r#"auth-dir: "C:/Users/brainplusplus/.cli-proxy-api""#));
+        assert!(updated.contains("port: 8318"));
+    }
+
+    #[test]
+    fn test_startup_failure_message_prefers_last_process_error_line() {
+        let message = ProxyManager::startup_failure_message(
+            failed_exit_status(),
+            concat!(
+                "time=\"2026-03-18T21:55:06+07:00\" level=warning msg=\"qwen warning\"\n",
+                "CLIProxyAPI Version: 6.8.55-0-plus\n",
+                "[2026-03-18 21:55:06] [--------] [error] [main.go:435] failed to load config: failed to parse config file: yaml: line 3: did not find expected hexdecimal number\n"
+            ),
+            "",
+        );
+
+        assert!(message.contains("failed to parse config file"));
     }
 }
 
