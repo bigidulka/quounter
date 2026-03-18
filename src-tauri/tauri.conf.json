@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Quounter",
-  "version": "1.0.0",
-  "identifier": "com.quounter.app",
+  "version": "1.0.1",
+  "identifier": "io.github.brainplusplus.quounter",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",

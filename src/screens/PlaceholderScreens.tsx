@@ -1,8 +1,8 @@
 import { Construction, ExternalLink } from "lucide-react";
 import { open } from "@tauri-apps/plugin-shell";
 
-const QUOUNTER_VERSION = "1.0.0";
-const GITHUB_URL = "https://github.com/bigidulka/quounter";
+const QUOUNTER_VERSION = "1.0.1";
+const GITHUB_URL = "https://github.com/brainplusplus/quounter";
 
 interface PlaceholderProps {
   title: string;
@@ -46,6 +46,7 @@ export function AboutScreen() {
         </p>
         <div className="flex flex-wrap justify-center gap-3 mb-6">
           <button
+            type="button"
             onClick={() => openLink(GITHUB_URL)}
             className="flex items-center gap-2 px-4 py-2 bg-neutral-800 hover:bg-neutral-700 rounded-lg text-sm transition-colors"
           >
