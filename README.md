@@ -1,6 +1,6 @@
 # Quounter
 
-[![GitHub](https://img.shields.io/badge/GitHub-bigidulka%2Fquounter-blue?logo=github)](https://github.com/bigidulka/quounter)
+[![GitHub](https://img.shields.io/badge/GitHub-brainplusplus%2Fquounter-blue?logo=github)](https://github.com/brainplusplus/quounter)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 Quounter is a cross-platform desktop application for managing CLIProxyAPI, a local proxy server that powers AI coding agents. It lets you manage multiple AI accounts, monitor usage quotas, and configure CLI tools from a single interface. Inspired by the open-source project Quotio.
@@ -50,7 +50,7 @@ Quounter is distributed as a ready-to-use installer. Manual compilation is **not
 ### 👉 Download
 
 - Go to the **GitHub Releases** page:  
-  https://github.com/bigidulka/quounter/releases
+  https://github.com/brainplusplus/quounter/releases
 
 - Download the installer for your operating system:
   - **Linux**: `.AppImage` / `.deb`

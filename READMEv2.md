@@ -1,8 +1,8 @@
 # Quounter
 
-[![GitHub](https://img.shields.io/badge/GitHub-bigidulka%2Fquounter-blue?logo=github)](https://github.com/bigidulka/quounter)
+[![GitHub](https://img.shields.io/badge/GitHub-brainplusplus%2Fquounter-blue?logo=github)](https://github.com/brainplusplus/quounter)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.0.0-blue)](https://github.com/bigidulka/quounter/releases)
+[![Version](https://img.shields.io/badge/version-1.0.1-blue)](https://github.com/brainplusplus/quounter/releases)
 
 **Quounter** is a cross-platform desktop application for managing multiple AI coding assistant accounts, tracking quota usage, and proxying requests across providers. Built with Tauri 2.x, React, and Rust.
 
@@ -136,7 +136,7 @@ xcode-select --install
 
 ```bash
 # Clone the repository
-git clone https://github.com/bigidulka/quounter.git
+git clone https://github.com/brainplusplus/quounter.git
 cd quounter
 
 # Install dependencies
@@ -151,11 +151,11 @@ npm run tauri:build
 
 ### Download Pre-built Binaries
 
-Download the latest release from [GitHub Releases](https://github.com/bigidulka/quounter/releases):
+Download the latest release from [GitHub Releases](https://github.com/brainplusplus/quounter/releases):
 
-- **Linux (Debian/Ubuntu)**: `Quounter_1.0.0_amd64.deb` (8.9 MB)
-- **Linux (Fedora/RHEL)**: `Quounter-1.0.0-1.x86_64.rpm` (8.9 MB)
-- **Linux (Universal)**: `Quounter_1.0.0_amd64.AppImage` (79 MB)
+- **Linux (Debian/Ubuntu)**: `Quounter_1.0.1_amd64.deb` (8.9 MB)
+- **Linux (Fedora/RHEL)**: `Quounter-1.0.1-1.x86_64.rpm` (8.9 MB)
+- **Linux (Universal)**: `Quounter_1.0.1_amd64.AppImage` (79 MB)
 
 ## 📖 User Guide
 
@@ -476,8 +476,8 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 📞 Support
 
-- **Issues**: [GitHub Issues](https://github.com/bigidulka/quounter/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/bigidulka/quounter/discussions)
+- **Issues**: [GitHub Issues](https://github.com/brainplusplus/quounter/issues)
+- **Discussions**: [GitHub Discussions](https://github.com/brainplusplus/quounter/discussions)
 - **Documentation**: See `CLIProxyDocs.md` for CLIProxy API details
 
 ## 🗺️ Roadmap
