@@ -1,13 +1,13 @@
 {
   "name": "quounter",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Quounter - Cross-platform desktop app for managing AI coding assistant accounts and proxying requests.",
   "author": "Quounter Team",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bigidulka/quounter.git"
+    "url": "https://github.com/brainplusplus/quounter.git"
   },
   "type": "module",
   "scripts": {

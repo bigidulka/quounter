@@ -1,6 +1,6 @@
 [package]
 name = "quounter"
-version = "1.0.0"
+version = "1.0.1"
 description = "Quounter - Cross-platform CLI Proxy Manager for AI Coding Agents"
 authors = ["Quounter Team"]
 edition = "2021"
