@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::fs::File;
 use std::path::PathBuf;
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -8,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::net::TcpListener;
 use thiserror::Error;
 use std::process::{Command, Stdio};
-use std::os::unix::io::{FromRawFd, AsRawFd};
 
 #[derive(Error, Debug)]
 pub enum AuthError {
@@ -561,6 +561,10 @@ fn extract_url(output: &str) -> Option<String> {
     None
 }
 
+fn create_log_stdio(log_file: &File) -> Result<Stdio, std::io::Error> {
+    log_file.try_clone().map(Stdio::from)
+}
+
 fn run_device_flow_auth(
     binary_path: &PathBuf,
     config_path: &PathBuf,
@@ -580,12 +584,20 @@ fn run_device_flow_auth(
             return AuthResult::failure(format!("Failed to create log file: {}", e));
         }
     };
+
+    let stdout = match create_log_stdio(&log_file) {
+        Ok(stdout) => stdout,
+        Err(e) => {
+            log::error!("[AuthService] Failed to prepare log redirection: {}", e);
+            return AuthResult::failure(format!("Failed to prepare log redirection: {}", e));
+        }
+    };
     
-    let child = match Command::new(binary_path)
+    let mut child = match Command::new(binary_path)
         .arg("-config")
         .arg(config_path)
         .arg(auth_flag)
-        .stdout(unsafe { Stdio::from_raw_fd(log_file.as_raw_fd()) })
+        .stdout(stdout)
         .stderr(Stdio::null())
         .spawn()
     {
@@ -598,9 +610,14 @@ fn run_device_flow_auth(
             return AuthResult::failure(format!("Failed to start process: {}", e));
         }
     };
-    
-    std::mem::forget(log_file);
-    std::mem::forget(child);
+
+    drop(log_file);
+
+    thread::spawn(move || {
+        if let Err(e) = child.wait() {
+            log::warn!("[AuthService] Failed to wait for device flow process: {}", e);
+        }
+    });
     
     let start = Instant::now();
     let code_timeout = Duration::from_secs(30);
@@ -648,6 +665,24 @@ fn run_device_flow_auth(
 mod tests {
     use super::*;
 
+    const LOG_STDIO_TEST_OUTPUT: &str = "portable-stdio-check";
+
+    #[cfg(windows)]
+    fn log_stdio_test_command() -> Command {
+        let mut command = Command::new("cmd");
+        command.arg("/C").arg(format!("echo {LOG_STDIO_TEST_OUTPUT}"));
+        command
+    }
+
+    #[cfg(not(windows))]
+    fn log_stdio_test_command() -> Command {
+        let mut command = Command::new("sh");
+        command
+            .arg("-c")
+            .arg(format!("printf '%s\\n' {LOG_STDIO_TEST_OUTPUT}"));
+        command
+    }
+
     #[test]
     fn test_extract_device_code() {
         assert_eq!(
@@ -693,5 +728,34 @@ Waiting for GitHub authorization...
         assert_eq!(AuthProvider::from_string("gemini"), Some(AuthProvider::Gemini));
         assert_eq!(AuthProvider::from_string("github-copilot"), Some(AuthProvider::Copilot));
         assert_eq!(AuthProvider::from_string("unknown"), None);
+    }
+
+    #[test]
+    fn test_create_log_stdio_redirects_child_stdout() {
+        let output_file = std::env::temp_dir().join(format!(
+            "quounter-log-stdio-test-{}-{}.log",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+
+        let log_file = File::create(&output_file).unwrap();
+
+        let status = log_stdio_test_command()
+            .stdout(create_log_stdio(&log_file).unwrap())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap();
+
+        assert!(status.success());
+
+        drop(log_file);
+
+        let content = std::fs::read_to_string(&output_file).unwrap();
+        assert_eq!(content.trim(), LOG_STDIO_TEST_OUTPUT);
+
+        std::fs::remove_file(output_file).unwrap();
     }
 }
